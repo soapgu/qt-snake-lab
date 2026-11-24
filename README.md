@@ -1,294 +1,174 @@
 # Qt Snake Lab
 
-以经典贪吃蛇为切入点，系统学习 **Qt 6、QML、C++ 与 MVVM** 的桌面练习项目。
+以经典贪吃蛇为切入点，系统学习 **Qt 6、QML、C++ 与 MVVM** 的桌面练习项目。应用通过 CMake FetchContent 接入 [Caliburn.Micro.Qt v1.2.0](https://github.com/soapgu/caliburn-micro-qt/tree/v1.2.0)，使用框架 IoC 组织对象创建，Boost.Ext.DI 负责业务构造注入。
 
-项目不以开发速度为目标，而是走完交互原型、软件实现方案、源码结构设计、编码、测试和跨平台验收的完整过程。每个阶段都需要说明设计理由和验证结果，按验收推进，不设固定完成日期。
+项目按交互原型、软件设计、工程实现、测试及跨平台验收推进，不设固定完成日期。学习重点是使用框架组织业务、输入与状态流、Qt 模型/通知和对象所有权。
 
-> **当前状态：阶段 2，软件设计已通过评审，待实施。** 阶段 1 交互原型已通过评审；已交付 Qt 实现方案和源码结构设计。Qt 工程配置、源码和正式测试尚未实施，当前没有可运行的 Qt 游戏。
+> **当前状态：阶段 2，设计已于 2026-11-24 按框架 IoC 修订，Qt 工程待实施。** 仓库只有 README、三份设计文档和网页原型，没有可运行的 Qt 游戏、正式 Qt 测试或 CI。原型已通过历史评审；框架自己的验证结果不代表本项目已经集成或验收。
 
-直接打开 [交互原型](prototype/index.html) 即可试玩，无需安装依赖。评审路径与检查结果见 [贪吃蛇交互原型说明](docs/贪吃蛇交互原型说明.md)。
+直接打开[交互原型](prototype/index.html)试玩，无需安装依赖。设计入口：[交互原型说明](docs/贪吃蛇交互原型说明.md)、[Qt 实现方案](docs/贪吃蛇Qt实现方案.md)、[Qt 源码结构设计](docs/贪吃蛇Qt源码结构设计.md)。
 
-软件设计入口：[贪吃蛇 Qt 实现方案](docs/贪吃蛇Qt实现方案.md)、[贪吃蛇 Qt 源码结构设计](docs/贪吃蛇Qt源码结构设计.md)。
+## 1. 学习目标与首版边界
 
-## 1. 学习目标与项目边界
-
-### 学习目标
-
-- 强化 QML 页面、组件拆分、布局、样式、属性绑定、信号和输入处理。
-- 掌握 C++ 与 QML 的类型注册、`Q_PROPERTY`、`NOTIFY`、`Q_INVOKABLE` 和枚举暴露。
-- 实践 MVVM：界面发送意图，ViewModel 暴露状态与命令，业务规则保持独立。
-- 理解 `QAbstractListModel` 的角色、数据变化通知及其与 QML delegate 的关系。
-- 掌握 QObject 所有权、会话状态机、计时器生命周期和本地持久化。
-- 建立可重复构建、分层测试、持续集成和跨平台验收习惯。
-
-关键学习链路是：
+- QML 页面/组件、布局、样式、属性绑定、信号、输入及焦点。
+- C++ 与 QML 的类型注册、Q_PROPERTY/NOTIFY、Q_INVOKABLE 和枚举桥接。
+- 使用框架的 Screen、Conductor、ViewLocator/ViewHost、Bootstrapper 和异步窗口服务组织业务。
+- 使用框架 IoC 与 Boost.Ext.DI 构造注入业务 VM，区分对象创建、QObject 所有权与逻辑 Parent。
+- QAbstractListModel 的角色与变化通知、会话状态机、单次计时和本地持久化。
+- 可重复构建、分层测试、持续集成和 macOS/麒麟原生验收。
 
 ```text
-键盘或按钮输入
-    → QML 表达操作意图
-    → ViewModel 命令
-    → 会话服务及规则核心更新状态
-    → 属性通知与展示模型更新
-    → QML 绑定刷新界面
+键盘或按钮 → 显式 QML 方法调用 → 业务 ViewModel
+           → 会话与纯 C++ 规则 → 属性/模型通知 → QML 绑定刷新
 ```
 
-### 首版范围
+首版包含开始、暂停、继续、重开、返回首页、三档难度、按难度最高分、失败/胜利结算。不包含联网排行、存档续玩、障碍、穿墙、音效、移动端或其他游戏；扩展在首版验收后单独设计。
 
-经典贪吃蛇加完整应用流程：开始、暂停、继续、重开、返回首页、难度设置、本地最高分和结算。
+## 2. 技术基线与框架接入
 
-首版不包含联网排行、存档续玩、障碍、穿墙、音效、移动端和其他游戏。后续扩展在首版验收后单独设计，不提前加入核心实现。
-
-## 2. 技术基线与目标平台
-
-| 项目 | 规划选择 |
+| 项目 | 目标选择 |
 | --- | --- |
-| Qt | 6.8.3，两个目标平台使用同一基线 |
-| 界面 | QML、Qt Quick、Qt Quick Controls |
-| 业务与展示逻辑 | C++17、MVVM |
-| 构建 | CMake、Ninja、Qt Creator |
-| QML 模块 | 使用 `qt_add_qml_module` 组织 |
-| 数据存储 | QSettings，保存难度和各难度最高分 |
-| 自动测试 | Qt Test、Qt Quick Test、CTest |
-| 开发与验收平台 | macOS arm64、银河麒麟 Linux x86_64 |
-| 持续集成 | macOS 与通用 Linux；麒麟另做原生环境验收 |
+| Qt / 语言 | Qt 6.8.3、C++17、QML、Qt Quick Controls |
+| 构建 | CMake 3.21 及以上、Ninja、Qt Creator |
+| MVVM 框架 | Caliburn.Micro.Qt v1.2.0，FetchContent 固定标签 |
+| 业务装配 | 框架 InstanceProvider / TypedIoC，后端为应用自有的 Boost.Ext.DI v1.3.2 |
+| QML 模块 | QtSnakeLab 1.0，qt_add_qml_module 静态模块 |
+| 数据 | SettingsService + QSettings，难度和三档最高分 |
+| 自动测试 | Qt Test、Qt Quick Test、CTest、qmllint |
+| 原生平台 | macOS arm64、银河麒麟 Linux x86_64 |
+| CI | macOS 与通用 Linux；麒麟单独原生验收 |
 
-后续 CMake 配置使用平台独立的构建目录。公共 `CMakePresets.json` 不写个人机器的 Qt 安装路径；个人路径放入不提交的 `CMakeUserPresets.json`。构建前核对 Qt Kit、编译器和目标架构，构建后核对产物架构。
+未来在完成 Qt 初始化后、创建业务 QML 模块前接入框架：
 
-## 3. 首版玩法与交互
+```cmake
+include(FetchContent)
+set(CALIBURN_BUILD_EXAMPLE OFF CACHE BOOL "不构建框架示例" FORCE)
+set(CALIBURN_BUILD_TESTS OFF CACHE BOOL "不构建框架测试" FORCE)
+FetchContent_Declare(CaliburnMicroQt
+    GIT_REPOSITORY https://github.com/soapgu/caliburn-micro-qt.git
+    GIT_TAG v1.2.0
+)
+FetchContent_MakeAvailable(CaliburnMicroQt)
+```
 
-### 页面与状态
+业务模块声明 `DEPENDENCIES TARGET CaliburnMicroQt` 并链接公开目标 `Caliburn::MicroQt`；C++ 使用 `<CaliburnMicroQt/类型名.h>`，QML 使用 `import Caliburn.Micro.Qt 1.0`。静态插件注册、业务资源别名和本地覆盖命令见[接入方案](docs/贪吃蛇Qt实现方案.md#21-fetchcontent-与模块链接)。框架不提供安装导出的 find_package 接口，业务不依赖其示例模块或示例 DI/spdlog 目标。
 
-界面采用**现代简洁街机风**：深色棋盘、亮色蛇身、醒目的食物、清晰网格和桌面操作控件。界面文案使用简体中文。
+首次配置下载固定版本。升级时更新标签、重新运行 CMake 配置并复验集成。本地联调用 `FETCHCONTENT_SOURCE_DIR_CALIBURNMICROQT` 指向已有框架源码，覆盖时记录实际框架提交。公共预设不写个人 Qt/源码路径，个人路径放不提交的 CMakeUserPresets.json。
 
-| 页面或状态 | 显示内容 | 主要操作 |
-| --- | --- | --- |
-| 首页 | 项目名称、所选难度、对应难度最高分、操作说明 | 开始游戏、选择难度 |
-| 游戏界面 | 棋盘、分数、最高分、难度和操作提示 | 转向、暂停、重开、返回首页 |
-| 暂停 | 保留棋盘，显示暂停提示 | 继续、重开、返回首页 |
-| 结算 | 结束原因、本局分数、最高分 | 再玩一次、返回首页 |
-| 操作确认 | 重开或返回首页的确认说明 | 确认、取消 |
+上述为待实施配置，当前仓库尚不能执行 Qt 配置或构建。设计接口已按标签 `v1.2.0` 对应的本地框架源码核对。
 
-页面导航属于展示状态，游戏生命周期属于会话状态，两者不得混用。例如首页对应尚未开始的会话，暂停与结算使用游戏界面上的覆盖层，不建立新的游戏状态副本。
+## 3. 玩法、页面与交互
 
-### 默认规则
+界面为现代简洁街机风，深色棋盘、绿色蛇身、橙色食物和简体中文。首页与游戏是页面导航；暂停和结算是棋盘上的覆盖层；重开/返回确认使用框架内置独立模态窗口。
 
 | 规则 | 首版约定 |
 | --- | --- |
-| 棋盘 | 固定 `20 × 20` 格；窗口缩放只改变显示尺寸 |
-| 初始蛇 | 长度为 3，位于棋盘中央，初始向右移动 |
-| 食物 | 每次只有一个，只生成在未被蛇占用的格子 |
-| 成长与计分 | 每吃一个食物增长一格并得 10 分 |
-| 结束条件 | 撞墙或撞身体结束，保留结束时的棋盘和分数 |
-| 胜利条件 | 蛇填满棋盘后胜利，不再尝试生成食物 |
-| 转向 | 禁止直接反向，每个移动周期只接受第一次有效转向 |
-| 尾格处理 | 未增长时允许进入本步即将腾出的尾部格 |
-| 最高分 | 按难度分别保存，结算时更新；持久化失败不影响继续游戏 |
+| 棋盘与初始蛇 | 固定 20 × 20；头到尾 (10,10)、(9,10)、(8,10)，初始向右，长度 3 |
+| 食物与得分 | 一个食物，只在空格生成；每吃一个增长一格并加 10 分 |
+| 转向 | 禁止反向；每移动周期只接受第一次有效转向，同向/无效请求不占机会 |
+| 尾格 | 未增长可进入本步腾出的尾格，增长时仍参与身体碰撞 |
+| 失败与胜利 | 撞墙/撞身体失败，保留最后合法棋盘；填满 400 格胜利，最高可能分 3970 |
+| 难度 | 简单 240 ms、普通 160 ms、困难 100 ms；默认普通，仅首页修改，本局固定速度 |
+| 最高分 | 各难度独立，终局结算一次；放弃/退出未结束局不结算 |
 
-| 难度 | 每步间隔 | 说明 |
-| --- | --- | --- |
-| 简单 | 240 ms | 速度较慢 |
-| 普通 | 160 ms | 默认难度 |
-| 困难 | 100 ms | 速度较快 |
+方向键/WASD 转向，空格暂停或继续，Esc 在运行时暂停；忽略按键自动重复。按钮消费空格后不再触发页面操作，确认窗口隔离底层输入。失焦自动暂停，恢复焦点由玩家主动继续；继续重新等待完整间隔，不追赶积压。
 
-难度仅在首页修改，本局速度固定，不随分数自动加速。无效方向请求不占用本周期的有效转向机会。
+未结束时重开/返回先暂停并确认，接受后执行；取消、Esc、关闭确认窗口或展示失败均保持暂停。结算后再玩或返回无需确认。开始/继续/重开焦点到棋盘，取消确认到继续按钮，终局到再玩，返回到首页开始；焦点由业务 QML 管理。
 
-### 输入、焦点与确认
+初始窗口 1280 × 800，验收同时覆盖 800 × 600；内容宽度小于 700 时上下排列，允许纵向滚动，不横向溢出。缩放仅改变显示尺寸，不改变逻辑棋盘。
 
-- 方向键或 WASD 转向，忽略键盘自动重复。
-- 空格在运行和暂停之间切换；Esc 在运行时暂停。
-- 首页、结算和确认弹窗不接收游戏转向，弹窗打开期间隔离游戏快捷键。
-- 窗口失焦自动暂停；恢复焦点后由玩家主动继续。
-- 本局尚未结束时，重开或返回首页先暂停并弹出确认；取消后保持暂停。
-- 暂停时不推进规则，继续时重新等待一个完整移动间隔，不补执行暂停期间的移动。
-- 游戏界面获得操作焦点后接收键盘输入，按钮和弹窗关闭后的焦点恢复纳入验收。
+## 4. MVVM 与业务职责
 
-## 4. 从交互原型到软件设计
-
-采用“**交互原型说明 → Qt 实现方案 → Qt 源码结构设计**”的交付层次：先确定用户看到和操作什么，再确定软件如何实现，最后明确文件、类型、接口与依赖关系。
-
-阶段 1 的原型及交互说明已通过用户评审；阶段 2 的两份 Qt 软件设计文档已通过评审，待实施。目标源码在对应实现阶段新增，不创建空目录或占位文件：
-
-| 交付物 | 位置 | 内容及状态 |
-| --- | --- | --- |
-| 离线交互原型 | [prototype/index.html](prototype/index.html) | 已制作：可试玩的首页、游戏、暂停、结算和确认流程；直接打开即可评审 |
-| 贪吃蛇交互原型说明 | [docs/贪吃蛇交互原型说明.md](docs/贪吃蛇交互原型说明.md) | 已制作：页面结构、操作反馈、键盘与焦点规则、评审路径及实际检查结果 |
-| 贪吃蛇 Qt 实现方案 | [docs/贪吃蛇Qt实现方案.md](docs/贪吃蛇Qt实现方案.md) | 已通过评审，待实施：技术基线、分层职责、状态流、玩法规则、持久化、实施顺序及每步验收 |
-| 贪吃蛇 Qt 源码结构设计 | [docs/贪吃蛇Qt源码结构设计.md](docs/贪吃蛇Qt源码结构设计.md) | 已通过评审，待实施：文件职责、待实现接口、模型角色、所有权、依赖、测试对应关系及三类关系图 |
-
-原型仅用于交互评审，其模拟数据和逻辑独立于正式 C++ 游戏核心。两份软件设计文档将已确认交互转成 Qt 目标契约；后续独立实现 C++ 规则核心，不将原型中的 JavaScript 游戏逻辑搬进 QML。
-
-源码结构设计至少包含三类图：QML 文件装配关系、QML 与 ViewModel 绑定关系、主要 C++ 类型依赖与所有权关系。所有接口和文件使用“计划新增（未实现）”“已实施”等明确状态，不把目标设计写成当前代码事实。
-
-## 5. MVVM 架构与职责
-
-采用参考 WPF Caliburn.Micro 的严格 MVVM 组合方式，Qt 中实现本项目所需的最小支撑：Screen 生命周期、Conductor 活动项、ViewRegistry/ViewHost 视图定位、ActionBinding 操作守卫和异步弹窗服务。它们均为目标设计，尚未实施。2026-10-01 已确认引入轻量 SettingsService，并将设置变化通知细化为难度变化与指定难度最高分变化。
+框架能力直接复用，不在本项目重新实现通用 MVVM 层。旧设计中的 ViewRegistry、ActionBinding、DialogService、DialogHost 和业务自建确认框已撤销；业务操作采用显式 QML 绑定，不存在自动动作装配。
 
 ```mermaid
 flowchart TB
-    Entry["组合根"] -->|创建和注入| Shell["ShellViewModel：根 Conductor"]
-    Shell -->|唯一活动页面| Pages["HomeViewModel / GameViewModel"]
-    Pages -->|组合子项| Parts["Difficulty / Board / GameStatus / Pause / Result VM"]
-    Shell -->|借用当前弹窗| Dialog["DialogService → ConfirmActionViewModel"]
-    Shell -->|单 VM 绑定| Views["QML View / ViewHost / ActionBinding"]
-    Parts -->|属性和模型通知| Views
-    Views -->|操作与 canXxx 守卫| Pages
-    Pages -->|用例| Session["GameSessionService"]
-    Parts -->|读取事实或操作用例| Session
-    Session -->|唯一持有| Core["SnakeGame：普通 C++"]
-    Session -->|借用单次计时| Clock["ITickSource → QtTickSource"]
-    Session -->|选择与结算| Settings["SettingsService：设置记录和精确通知"]
-    Parts -->|Difficulty / Status / Result读取| Settings
-    Settings -->|唯一加载与保存入口| Store["ISettingsStore → QSettingsStore"]
+    Bootstrap["AppBootstrapper"] --> Provider["框架 InstanceProvider：持有一个业务注入器"]
+    Bootstrap -->|显式根工厂调用 IoC::Create| Shell["Shell：框架集合型 Conductor"]
+    Provider -->|创建| Shell
+    Provider -->|按需创建| Game
+    Shell --> Home["常驻 Home → Difficulty"]
+    Shell --> Game["按需 Game：框架集合型 Conductor"]
+    Game --> Parts["固定 Board / GameStatus"]
+    Game --> Overlay["activeItem：空 / Pause / Result"]
+    Game --> Windows["框架 IWindowManager → 内置模态确认窗口"]
+    Shell --> Views["框架 ViewLocator / ViewHost → typed 业务 View"]
+    Game --> Session["GameSessionService：会话状态与单次计时"]
+    Parts --> Session
+    Session --> Core["SnakeGame：无 Qt 规则核心"]
+    Session --> Clock["ITickSource → QtTickSource"]
+    Session --> Settings["SettingsService：唯一设置记录与精确通知"]
+    Home --> Settings
+    Settings --> Store["ISettingsStore → QSettingsStore"]
 ```
 
-### 规则核心与会话
+- **启动与装配**：main 创建应用与业务运行依赖。AppBootstrapper 安装 Provider、登记搜索根和显式 Shell 根工厂。框架绑定 IoC 并取得同一个窗口服务，根工厂通过 `IoC::Create<ShellViewModel>()` 创建 Shell，框架负责根 View 的加载、注入与激活。
+- **页面与寿命**：启动只创建 Shell/Home/Difficulty。开始时，Shell 调用注入的回调，由 `IoC::Create<GameViewModel>()` 创建完整 Game 子树。暂停、结算、再玩保留 Game，返回成功后由 Shell 选择 Home、通过框架 closeItem 关闭 Game；框架协调 View 先于 VM 释放。Home VM 保留，Home View 返回时重建。
+- **覆盖层**：Game 自身管理 Pause/Result，重写空项选择策略使 Running/Ready 可选择空；不沿用集合默认“选择相邻项”的语义。
+- **业务规则**：会话唯一持有 SnakeGame，五状态与 Screen 生命周期分开。棋盘模型固定 400 行，只有 row/column/cellType 角色，只投影核心快照。
+- **绑定与确认**：每个 View 一个 typed viewModel；原生 Button/Keys 直接读取 canXxx 并调用方法，VM/会话复核条件。Game 通过 QFuture<DialogResult> 处理确认，交互锁、QObject 上下文与请求代次阻止重复请求和旧结果作用于新页面。
 
-- SnakeGame 唯一保存蛇、食物、方向、分数和结束原因，提供初始化、转向、单步与值快照，不依赖 Qt 或真实时间。
-- GameSessionService 唯一持有核心，管理五种会话状态、难度、计时和终局结算；可替换单次计时源每次只推进一步，继续等完整间隔，不补积压。
-- 返回清理到 Ready，重开创建新局；终局结算仅一次，未结束局放弃/退出不结算。ViewModel 不复制规则。
+SettingsService 唯一保存内存设置，负责默认值、业务校验、最高分 max、保存组织及 selectedDifficultyChanged/highScoreChanged(difficulty)；所需 VM 直接注入它并按难度过滤。ISettingsStore 只 load/save，QSettingsStore 严格解码，固定 soapgu / QtSnakeLab 与 v1/difficulty、v1/highScores/{easy,normal,hard} 四个键。
 
-### 展示层与 QML
+存储失败保留内存与未保存标记，下一次正常保存重试，不增加产品提示、故障入口或后台重试。测试用隔离 INI/内存存储。业务服务长于全部 VM；集合项由框架接管，固定子 VM/模型用 QObject 父树，根和窗口资源由 Bootstrapper/WindowManager 清理。逻辑 Parent 与 QObject parent 的区别及完整接口见[源码结构设计](docs/贪吃蛇Qt源码结构设计.md)。
 
-- ShellViewModel 持有 Home/Game，Conductor 唯一管理活动页面；Home 组合 Difficulty，Game 组合 Board/Status 和覆盖层 Conductor，暂停与结算各有配对 VM。
-- 每个业务 View 只接收一个明确类型的 viewModel；ViewRegistry/ViewHost 按 VM 类型定位与注入。父 VM 在 C++ 连接子项意图，QML 不转接业务信号或按会话状态导航。
-- ActionBinding 将 action 与 canXxx 配对，通知刷新可用条件，执行前重查；按钮和键盘共用该约定，VM/服务继续验证前置条件。
-- Game 请求重开/返回时先暂停并锁定交互，DialogService 持有独立 ConfirmActionViewModel，异步结果执行后续操作；取消保持暂停，请求者失效丢弃回调。
-- BoardViewModel 持有固定400行 BoardCellModel，角色 row/column/cellType，格子区分空、头、身体、食物，仅投影核心快照。
-- QML 负责布局、绑定、动画、输入识别和视觉焦点；动态只读属性用 Q_PROPERTY/NOTIFY，操作显式 Q_INVOKABLE。VM 不持有控件引用。
-- 页面激活/停用与会话开始/暂停分开；激活不自动开始，停用不自动清理。所有类型、文件、签名和三类关系图见[源码结构设计](docs/贪吃蛇Qt源码结构设计.md)。
+## 5. 文档与目标目录
 
-### 持久化与对象所有权
-
-- QSettings 固定身份 soapgu / QtSnakeLab，键为 v1/difficulty 和 v1/highScores/{easy,normal,hard}；SettingsService是唯一内存记录与业务修改入口，ISettingsStore仅负责load/save，测试只用隔离路径/内存实现。
-- SettingsService负责默认值、业务校验和最高分max；QSettingsStore负责严格解码及实际读写。保存失败由服务保留内存与未保存标记，下一次正常操作全量保存，无产品反馈或后台重试。
-- 服务仅发selectedDifficultyChanged()和highScoreChanged(difficulty)，没有聚合记录通知；Difficulty精确同步，GameStatus/Result按当前难度及终局条件过滤，同值和纯保存重试不发通知。
-- 组合根创建存储、SettingsService并load、计时源、会话、弹窗服务、Shell 和 QML 引擎，先销毁 QML，再销毁展示层、弹窗服务、会话、计时源、SettingsService和存储；C++ 对象不由 QML 接管。
-- 全部协作在 GUI 线程，堆上子 VM/模型用 QObject 父所有权，顶层 RAII 对象无父对象，普通C++存储不参与QObject父关系。Shell/Home/Game保留现有子VM创建方式，仅转交设置服务依赖；VM不直接访问存储接口。
-
-### 关键接口规划
-
-下表仅为能力边界；完整签名、参数、返回、通知和前置条件见[源码结构设计](docs/贪吃蛇Qt源码结构设计.md)，全部待实现。
-
-| 类型或边界 | 计划公开能力 | 主要验证点 |
-| --- | --- | --- |
-| 规则核心 | 初始化、请求转向、单步、值快照 | 转向限制、增长、尾格、碰撞、胜利 |
-| 会话 | 开始、暂停、继续、重开、返回、难度与方向 | 五状态、单次计时、结算一次 |
-| Screen / Conductor | 初始化、激活、停用、唯一 activeItem | 幂等、所有权、隐藏页无输入 |
-| ViewRegistry / ViewHost | VM类型定位、单typed属性注入 | 九对映射、缺失契约诊断、资源加载 |
-| ActionBinding | action / canXxx / 参数 / execute | 通知、执行前重查、参数和失效目标 |
-| Game / DialogService | 游戏操作、异步确认及取消 | 交互锁、取消暂停、一次结果、请求者失效 |
-| Board / BoardCellModel | 转向、方向、400行角色和投影 | 数据与通知一致、模型地址稳定 |
-| Difficulty / SettingsService | 所选难度、最高分、业务修改与两类通知 | 首页限制、通知精度和难度过滤、失败内存保留 |
-| ISettingsStore | 加载可选字段、保存完整记录 | 严格解码、四键读写、隔离路径、内部失败结果 |
-
-## 6. 预期源码目录
-
-**下面是项目目标结构，不是当前仓库完整文件清单。** 当前已存在 `README.md`、`prototype/` 下三个网页原型文件，以及 `docs/` 下交互原型说明、Qt 实现方案和 Qt 源码结构设计；其余目录和文件仍在对应阶段真正实施时加入。
+| 文档 | 内容与状态 |
+| --- | --- |
+| [交互原型说明](docs/贪吃蛇交互原型说明.md) | 网页行为、历史评审证据和 Qt 差异；原型资源保持独立 |
+| [Qt 实现方案](docs/贪吃蛇Qt实现方案.md) | 框架 IoC 接入、职责、玩法、确认/焦点、实施步骤与验收 |
+| [Qt 源码结构设计](docs/贪吃蛇Qt源码结构设计.md) | 目标业务文件、接口、所有权、测试映射和三类关系图，全部源码待实现 |
 
 ```text
 qt-snake-lab/
-├── README.md
-├── docs/                       # 三份设计文档、验收记录、学习记录
-├── prototype/                  # 离线交互原型
+├── README.md、docs/、prototype/         # 当前已存在
 ├── src/
-│   ├── app/                    # 程序入口与对象装配
-│   ├── domain/                 # 游戏规则、状态与值类型
-│   ├── application/            # 会话、计时与用例
-│   ├── presentation/           # 业务 ViewModel、模型及 mvvm/ 支撑
-│   └── infrastructure/         # 设置及最高分存储
-├── qml/
-│   ├── views/                  # 与业务 ViewModel 一一对应的 View
-│   ├── mvvm/                   # ViewHost、DialogHost、操作与输入绑定
-│   └── theme/                  # 颜色、间距和样式
-├── tests/
-│   ├── cpp/                    # 规则、会话及 ViewModel 测试
-│   ├── support/                # 手动计时、内存存储与测试夹具
-│   └── qml/                    # 组件与交互测试
-├── scripts/                    # 构建和平台验证辅助脚本
-├── .github/
-│   └── workflows/              # 持续集成
+│   ├── app/                            # AppBootstrapper、Provider、构造注入与入口
+│   ├── domain/                         # 无 Qt 规则核心
+│   ├── application/                    # 会话、设置与抽象依赖
+│   ├── infrastructure/                 # QTimer、QSettings
+│   └── presentation/                   # 业务 VM、模型、枚举
+├── qml/views/、qml/theme/               # 八个业务 View 与主题
+├── third_party/boost-di/                # 业务 DI 单头文件与许可证
+├── tests/cpp/、tests/qml/、tests/support/
+├── scripts/、.github/workflows/
 ├── CMakeLists.txt
 └── CMakePresets.json
 ```
 
-工程基础阶段同步补充中文 `AGENTS.md`、贡献说明、变更记录、`.gitignore` 和 MIT 许可证。首次规划发布不创建这些文件；计划采用 MIT 不代表当前仓库已经附有许可证。
+除了标明已存在的内容，其余均为计划新增，不创建空目录或占位源码。没有项目内 mvvm 支撑目录。工程基础阶段再补中文 AGENTS.md、贡献说明、变更记录、忽略文件及 MIT 许可证；计划采用 MIT 不表示当前已有许可证文件。
 
-## 7. 分阶段实施与验收
+## 6. 分阶段实施与验证
 
-| 阶段 | 状态 | 交付物 | 进入下一阶段的条件 |
-| --- | --- | --- | --- |
-| 0．规划发布 | 已完成 | 独立公开仓库和完整中文 README | Markdown、链接、规划状态、仓库可见性及远程文件核对通过 |
-| 1．交互原型 | 已完成，用户评审通过 | 离线交互原型、交互原型说明 | 首页、游戏、暂停、结算、确认流程和窗口适配完成评审 |
-| 2．软件设计 | 已完成，用户评审通过 | Qt 实现方案、Qt 源码结构设计 | 已确认 CM 风格组合、接口/所有权、SettingsService分层及精确通知；进入工程基础实施 |
-| 3．工程基础 | 未实施 | CMake 工程、QML 模块、主窗口、项目配置、基础 CI | 两个平台可构建启动，模块和资源加载正常 |
-| 4．规则核心 | 未实施 | 可单步运行的游戏规则核心及测试 | 移动、转向、增长、碰撞、食物生成和胜利规则通过 |
-| 5．MVVM 闭环 | 未实施 | 会话、ViewModel、棋盘模型和游戏界面 | 输入到状态通知的完整链路可运行，暂停与重开可靠 |
-| 6．完整应用 | 未实施 | 首页、设置、最高分、结算和视觉完善 | 完整流程、异步确认、持久化、失焦和焦点通过验收 |
-| 7．跨平台交付 | 未实施 | 两个平台运行记录和发布说明 | 原生构建、GUI、资源加载、分发和重启验证通过 |
-
-### 每阶段的工作方式
-
-1. 先阅读已确认的原型和设计，明确本阶段要练习的 Qt 概念。
-2. 编码前更新受影响的接口契约，标记为待实现，并确认依赖和所有权。
-3. 只实现本阶段所需能力，不依赖尚未交付的页面或功能。
-4. 执行相关测试和已有功能回归；涉及界面的步骤同时检查真实 GUI。
-5. 对照代码、绑定和测试修订文档，记录“练习了什么、为什么这样设计、如何验证”。
-6. 验收通过后才更新状态并进入下一阶段；失败项保留现象、原因和后续处理记录。
-
-原型阶段以交互评审为主；软件设计阶段以契约和依赖一致性为主；实现阶段以行为和测试证据为主。阶段记录写入后续 `docs/`，README 保留总体进度和入口。
-
-## 8. 测试与跨平台验证计划
-
-### 自动测试
-
-| 层次 | 重点场景 | 验证方式 |
+| 阶段 | 状态 | 交付与验收 |
 | --- | --- | --- |
-| 游戏规则 | 移动、增长、计分、撞墙、撞身体、填满棋盘 | 固定输入和可读取快照 |
-| 转向与边界 | 反向请求、无效输入、一个周期多次输入、尾格腾出 | 单步推进，不依赖键盘实机时序 |
-| 食物生成 | 避开蛇身、只剩一个空格、满格不生成食物 | 固定随机种子或注入随机源 |
-| 游戏会话 | 暂停不推进、恢复不补步、重开清理状态、终局计时停止和结算一次 | 手动推进或可控计时依赖 |
-| ViewModel及MVVM支撑 | Screen/Conductor生命周期、属性通知、操作守卫、组合导航、异步确认隔离与回调失效 | Qt Test、信号检查和可控服务 |
-| 棋盘模型 | 初始角色、索引有效性、吃食物和移动后的格子更新 | 模型数据与规则快照对照 |
-| 设置服务 | 默认/非法数据、最高分、两类通知、完整记录一致性、失败保留与恢复 | 真实SettingsService、内存读写替身、QSignalSpy |
-| 持久化 | 严格类型解码、四键读写、其他键保留、跨实例恢复、读写失败 | 隔离的临时设置文件 |
-| QML | 页面切换、暂停及结算覆盖层、绑定刷新、确认操作和输入隔离 | Qt Quick Test，注入可控 ViewModel |
+| 0．规划发布 | 历史已完成 | 独立仓库及中文 README |
+| 1．交互原型 | 历史评审通过 | 完整网页流程；记录仍以 2026-09-30 实测为准 |
+| 2．软件设计 | 本次已修订 | 框架 IoC、单一业务 Provider、按需 Game 创建与内置确认窗口 |
+| 3．工程基础 | 未实施 | Qt 工程、框架与静态插件接入、Provider 和最小 Shell/Home、预设、基础 CI |
+| 4．规则与会话 | 未实施 | 规则、计时、设置与存储测试，暂停恢复及结算一次 |
+| 5．MVVM 闭环 | 未实施 | 八个业务 VM、Game 创建回调、模型、View 与真实框架装配和导航 |
+| 6．完整应用 | 未实施 | 确认、焦点、样式、Game 动态回收、最高分及重启恢复 |
+| 7．跨平台交付 | 未实施 | macOS/麒麟原生 GUI 和脱离构建目录分发验收 |
 
-测试不得修改用户真实最高分，不使用长时间等待来证明规则正确。Qt Test 和 Qt Quick Test 接入 CTest；QML 测试使用可控数据，不复制一份游戏规则来充当预期结果。
+每阶段先复核接口，再实现和验证，最后按证据更新状态。项目代码未实施时不把设计表格或框架示例测试记为本项目验收通过。
 
-### GUI 与平台验收
+自动测试覆盖规则边界、五种会话状态、单次计时、设置严格解码/精确通知、Provider 的共享服务身份、Game 按需创建与关闭、异步确认所有结果、棋盘模型和 QML 实际输入。框架只做业务接入集成验证，不在项目里复制通用框架测试。
 
-- 在 `800 × 600` 和 `1280 × 800` 窗口检查棋盘、按钮、文本和覆盖层；缩放不改变逻辑棋盘。
-- 检查键盘焦点、按钮点击后的输入恢复、弹窗输入隔离、窗口失焦暂停和主动继续。
-- 走完开始、吃食物、暂停、继续、重开、返回首页、失败和胜利等评审路径。
-- 检查设置与最高分在进程重启后恢复；存储失败的内存保留与恢复由隔离测试验证。
-- macOS arm64 与麒麟 x86_64 分别原生配置、构建和启动，核对产物架构、QML 资源及运行依赖。
-- macOS 与通用 Linux CI 负责构建和自动测试；通用 Linux 结果不替代银河麒麟原生验收。
-- 分发方式按[Qt 实现方案](docs/贪吃蛇Qt实现方案.md)：macOS 使用 `.app`，麒麟使用原生构建的应用目录包；分别验证 Qt/QML 依赖、资源和 GUI 启动，尚未制作或验收分发产物。
+GUI 检查包含真实焦点、按钮原生空格、重复键过滤、独立模态窗口、失焦暂停、尺寸、高 DPI 和重启设置。macOS arm64 与麒麟 x86_64 分别原生构建和启动；macOS .app 与麒麟应用目录包均待制作。离屏测试、通用 Linux CI 不替代麒麟原生 GUI/分发验收。
 
-当前已完成原型的 JavaScript 语法检查、19 项临时规则/会话断言，以及本机 HTTP 预览的浏览器试玩与交互检查，详见交互原型说明。双击离线文件和真实窗口失焦仍待人工确认；麒麟未实测。尚未建立 Qt 测试工程或 CI，未进行 Qt 游戏验收。后续记录继续区分“已自动验证”“已实机验证”和“未验证”。
+当前只有原型的历史语法检查、19 项临时规则/会话断言及浏览器试玩记录，详情见原型说明；双击离线文件、原生失焦等保留原来的未验证状态。未执行本项目 Qt 配置、构建、CTest、qmllint 或平台 GUI 验收。
 
-## 9. 项目约定与后续扩展
+## 7. 项目约定与后续扩展
 
-### 项目约定
+README、设计、项目规则和界面使用简体中文，代码标识使用英文。学习资料与游戏项目保持独立，不复制私有业务内容、内部图片或个人机器路径。文档区分设计目标、历史证据和当前实现；不存在的目标文件只用代码路径，不创建失效文件链接。
 
-- README、设计文档、项目规则和用户界面使用简体中文，代码标识使用英文。
-- 学习资料仓库保持独立，本仓库维护游戏项目的规划、原型、设计与实现。
-- 设计采用参考项目的文档组织方法，公开仓库不复制私有业务内容、图片或内部路径。
-- 文档中区分当前状态与目标设计；未生成的文件只在表格和目录规划中出现，不建立失效的文件链接。
-- 每阶段按实际行为和验证结果更新契约，不以 Mock、原型或自动测试替代目标平台实机证据。
-- 代码变更不主动提交，收到明确提交请求后使用 `git-cz`；Code Agent 执行的提交按全局约定记录真实 Agent 和完整模型标识。
+代码变更不主动提交，明确请求提交后使用 git-cz，按全局约定记录真实 Agent/完整模型。每阶段区分自动验证、实机验证和未验证，不用原型或 Mock 代替真实框架及目标平台证据。
 
-### 首版之后的候选扩展
+首版以后再单独考虑障碍/穿墙、可配置棋盘、音效/主题、存档/回放、联网排行或 Android 触控，均不属于首版承诺。
 
-- 障碍模式、穿墙模式或可配置棋盘，练习规则扩展和配置隔离。
-- 音效、纯视觉动画和主题切换，练习资源、样式与状态分离。
-- 存档续玩或回放，练习状态序列化和确定性规则。
-- 联网排行，练习网络请求、异步状态和错误反馈。
-- Android 触摸控制与布局适配，练习移动端输入和打包。
-
-以上均不属于首版承诺，新增前先制定交互和实现方案。
-
-## 10. 学习资料与官方参考
+## 8. 学习资料与官方参考
 
 ### 配套学习资料
 
@@ -309,3 +189,5 @@ qt-snake-lab/
 - [Qt Quick Test](https://doc.qt.io/qt-6.8/qtquicktest-index.html)
 
 官方链接使用 Qt 6.8 文档系列，网站可能显示该系列较新的补丁版；本项目规划的构建与验收基线仍为 Qt 6.8.3。
+
+框架接入参考 [v1.2.0 发布说明](https://github.com/soapgu/caliburn-micro-qt/tree/v1.2.0#12-版本发布)、[Bootstrapper](https://github.com/soapgu/caliburn-micro-qt/blob/v1.2.0/docs/Bootstrapper.md)和[独立消费工程](https://github.com/soapgu/caliburn-micro-qt/tree/v1.2.0/examples/standalone)。升级后重新核对公开接口与业务集成结果。

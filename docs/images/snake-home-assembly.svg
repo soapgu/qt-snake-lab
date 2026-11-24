@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="930" viewBox="0 0 1440 930" role="img" aria-labelledby="title desc">
+<title id="title">首页装配 · 从根窗口到难度子区域</title><desc id="desc">Shell 根窗口内的 ViewHost 加载 HomeView，首页的子宿主加载 DifficultyView。开始按钮调用 Home.startGame，Shell 调用创建回调，由框架 IoC 创建 Game，成功开始后切换页面。</desc>
+<style>text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#202735}.code{font-family:ui-monospace,Menlo,"Noto Sans Mono",monospace}.muted{fill:#657080}.white{fill:#f5f8fa}.dim{fill:#acbac7}.green{fill:#80e2a3}.teal{fill:#198677}.gold{fill:#e6b85c}</style>
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="#198677"/></marker></defs>
+<rect x="0" y="0" width="1440" height="930" rx="0" fill="#fff" stroke="none"/>
+<text x="28" y="44" font-size="28" class="" text-anchor="start">首页装配 · 从根窗口到难度子区域</text>
+<text x="1412" y="43" font-size="19" class="muted" text-anchor="end">方案示意 · 未实现</text>
+<text x="28" y="82" font-size="20" class="muted" text-anchor="start">编号对应可见区域；右侧列出业务类型、宿主绑定与框架职责。</text>
+<rect x="28" y="110" width="900" height="650" rx="12" fill="#101923" stroke="#344355"/>
+<rect x="28" y="110" width="900" height="48" rx="12" fill="#182431" stroke="#344355"/>
+<text x="86" y="142" font-size="22" class="white" text-anchor="start">Qt Snake Lab</text>
+<text x="910" y="141" font-size="19" class="dim" text-anchor="end">—   □   ×</text>
+<circle cx="48" cy="134" r="15" fill="#198677"/>
+<text x="48" y="140" font-size="18" class="white" text-anchor="middle">1</text>
+<rect x="58" y="180" width="840" height="552" rx="8" fill="none" stroke="#198677" stroke-dasharray="7 5"/>
+<circle cx="78" cy="200" r="15" fill="#198677"/>
+<text x="78" y="206" font-size="18" class="white" text-anchor="middle">2</text>
+<text x="104" y="206" font-size="18" class="code dim" text-anchor="start">HomeView.qml</text>
+<text x="478" y="278" font-size="38" class="white" text-anchor="middle">Qt Snake Lab</text>
+<text x="478" y="318" font-size="22" class="dim" text-anchor="middle">经典贪吃蛇 · Qt / QML / C++</text>
+<rect x="152" y="357" width="652" height="225" rx="10" fill="#182431" stroke="#467e70"/>
+<circle cx="174" cy="378" r="15" fill="#198677"/>
+<text x="174" y="384" font-size="18" class="white" text-anchor="middle">3</text>
+<text x="201" y="386" font-size="23" class="white" text-anchor="start">选择难度</text>
+<text x="778" y="385" font-size="18" class="code dim" text-anchor="end">DifficultyView.qml</text>
+<rect x="176" y="411" width="190" height="42" rx="6" fill="#233547" stroke="#405164"/>
+<text x="271.0" y="439.0" font-size="19" class="white" text-anchor="middle">简单</text>
+<text x="271" y="485" font-size="20" class="dim" text-anchor="middle">240 ms</text>
+<rect x="382" y="411" width="190" height="42" rx="6" fill="#80e2a3" stroke="#80e2a3"/>
+<text x="477.0" y="439.0" font-size="20" fill="#10241b" style="fill:#10241b" text-anchor="middle">普通</text>
+<text x="477" y="485" font-size="20" class="dim" text-anchor="middle">160 ms</text>
+<rect x="588" y="411" width="190" height="42" rx="6" fill="#233547" stroke="#405164"/>
+<text x="683.0" y="439.0" font-size="19" class="white" text-anchor="middle">困难</text>
+<text x="683" y="485" font-size="20" class="dim" text-anchor="middle">100 ms</text>
+<text x="478" y="543" font-size="23" class="white" text-anchor="middle">所选最高分：120 分（示例）</text>
+<rect x="328" y="610" width="300" height="48" rx="6" fill="#80e2a3" stroke="#80e2a3"/>
+<text x="478.0" y="641.0" font-size="20" fill="#10241b" style="fill:#10241b" text-anchor="middle">开始游戏</text>
+<text x="478" y="698" font-size="19" class="dim" text-anchor="middle">方向键 / WASD 转向 · 空格暂停 / 继续</text>
+<rect x="958" y="110" width="454" height="160" rx="10" fill="#f6f8fa" stroke="#d9dfe6"/>
+<circle cx="984" cy="140" r="15" fill="#198677"/>
+<text x="984" y="146" font-size="18" class="white" text-anchor="middle">1</text>
+<text x="1009" y="147" font-size="22" class="" text-anchor="start">根窗口 · 框架负责创建</text>
+<text x="978" y="182" font-size="18" class="code teal" text-anchor="start">ShellViewModel → ShellView.qml</text>
+<text x="978" y="213" font-size="19" class="muted" text-anchor="start">Bootstrapper 登记根工厂，由 IoC 创建 Shell。</text>
+<text x="978" y="241" font-size="19" class="muted" text-anchor="start">WindowManager 创建并注入根 View。</text>
+<rect x="958" y="288" width="454" height="196" rx="10" fill="#f6f8fa" stroke="#d9dfe6"/>
+<circle cx="984" cy="318" r="15" fill="#198677"/>
+<text x="984" y="324" font-size="18" class="white" text-anchor="middle">2</text>
+<text x="1009" y="325" font-size="22" class="" text-anchor="start">页面宿主 · 框架 ViewHost</text>
+<text x="978" y="360" font-size="18" class="code teal" text-anchor="start">model: Shell.activeItem</text>
+<text x="978" y="386" font-size="18" class="code teal" text-anchor="start">HomeViewModel → HomeView.qml</text>
+<text x="978" y="417" font-size="19" class="muted" text-anchor="start">当前活动页面为 Home；</text>
+<text x="978" y="445" font-size="19" class="muted" text-anchor="start">导航由 C++ 处理，View 不创建 VM。</text>
+<rect x="958" y="502" width="454" height="230" rx="10" fill="#f6f8fa" stroke="#d9dfe6"/>
+<circle cx="984" cy="532" r="15" fill="#198677"/>
+<text x="984" y="538" font-size="18" class="white" text-anchor="middle">3</text>
+<text x="1009" y="539" font-size="22" class="" text-anchor="start">难度子区域 · 业务组件</text>
+<text x="978" y="574" font-size="18" class="code teal" text-anchor="start">model: Home.difficulty</text>
+<text x="978" y="600" font-size="18" class="code teal" text-anchor="start">DifficultyViewModel</text>
+<text x="978" y="626" font-size="18" class="code teal" text-anchor="start">→ DifficultyView.qml</text>
+<text x="978" y="657" font-size="19" class="muted" text-anchor="start">属性：难度、间隔、各档最高分；</text>
+<text x="978" y="685" font-size="19" class="muted" text-anchor="start">操作：selectDifficulty(int)。</text>
+<text x="978" y="713" font-size="19" class="muted" text-anchor="start">原生按钮显式绑定业务 canXxx。</text>
+<rect x="28" y="783" width="1384" height="60" rx="10" fill="#eef7f3" stroke="#cfe5dc"/>
+<text x="50" y="820" font-size="21" class="teal" text-anchor="start">开始按钮 → Home.startGame() → Shell 调用创建回调 → IoC 创建 Game → beginSession() 成功 → 选择 Game</text>
+<text x="28" y="872" font-size="19" class="muted" text-anchor="start">启动仅创建 Shell / Home / Difficulty；离开首页保留 Home VM，返回时由 ViewHost 重建 Home View。</text>
+<text x="28" y="900" font-size="19" class="muted" text-anchor="start">图片是目标页面与装配位置示意，不是 Qt 运行截图。示例最高分不代表已保存记录。</text>
+</svg>

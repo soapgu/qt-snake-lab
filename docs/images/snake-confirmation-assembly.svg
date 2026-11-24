@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" viewBox="0 0 1440 960" role="img" aria-labelledby="title desc">
+<title id="title">确认装配 · 主窗口与独立模态窗口</title><desc id="desc">暂停的主窗口与框架独立 ApplicationModal 确认窗口并列展示。Game 经 IWindowManager 请求框架确认 View，true 执行待确认操作，false 或空结果以及异常均不执行并保持暂停。</desc>
+<style>text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#202735}.code{font-family:ui-monospace,Menlo,"Noto Sans Mono",monospace}.muted{fill:#657080}.white{fill:#f5f8fa}.dim{fill:#acbac7}.green{fill:#80e2a3}.teal{fill:#198677}.gold{fill:#e6b85c}</style>
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="#198677"/></marker></defs>
+<rect x="0" y="0" width="1440" height="960" rx="0" fill="#fff" stroke="none"/>
+<text x="28" y="44" font-size="28" class="" text-anchor="start">确认装配 · 主窗口与独立模态窗口</text>
+<text x="1412" y="43" font-size="19" class="muted" text-anchor="end">方案示意 · 未实现</text>
+<text x="28" y="82" font-size="21" class="muted" text-anchor="start">Game 请求重开 / 返回 → 先暂停并锁定交互 → 框架窗口服务显示内置确认窗口。</text>
+<rect x="28" y="124" width="640" height="478" rx="12" fill="#101923" stroke="#344355"/>
+<rect x="28" y="124" width="640" height="48" rx="12" fill="#182431" stroke="#344355"/>
+<text x="86" y="156" font-size="22" class="white" text-anchor="start">Qt Snake Lab · 主窗口（已暂停）</text>
+<text x="650" y="155" font-size="19" class="dim" text-anchor="end">—   □   ×</text>
+<circle cx="48" cy="148" r="15" fill="#198677"/>
+<text x="48" y="154" font-size="18" class="white" text-anchor="middle">1</text>
+<rect x="54" y="207" width="300" height="300" rx="2" fill="#0c151e" stroke="#425366"/>
+<path d="M69.0,207 L69.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,222.0 L354,222.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M84.0,207 L84.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,237.0 L354,237.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M99.0,207 L99.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,252.0 L354,252.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M114.0,207 L114.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,267.0 L354,267.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M129.0,207 L129.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,282.0 L354,282.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M144.0,207 L144.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,297.0 L354,297.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M159.0,207 L159.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,312.0 L354,312.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M174.0,207 L174.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,327.0 L354,327.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M189.0,207 L189.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,342.0 L354,342.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M204.0,207 L204.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,357.0 L354,357.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M219.0,207 L219.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,372.0 L354,372.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M234.0,207 L234.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,387.0 L354,387.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M249.0,207 L249.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,402.0 L354,402.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M264.0,207 L264.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,417.0 L354,417.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M279.0,207 L279.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,432.0 L354,432.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M294.0,207 L294.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,447.0 L354,447.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M309.0,207 L309.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,462.0 L354,462.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M324.0,207 L324.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,477.0 L354,477.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M339.0,207 L339.0,507" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M54,492.0 L354,492.0" fill="none" stroke="#223140" stroke-width="2"/>
+<rect x="206.0" y="359.0" width="11.0" height="11.0" rx="2" fill="#b6f4ce" stroke="none"/>
+<rect x="191.0" y="359.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="176.0" y="359.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="161.0" y="359.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="146.0" y="359.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="131.0" y="359.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="131.0" y="344.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="131.0" y="329.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="146.0" y="329.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="161.0" y="329.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="176.0" y="329.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="176.0" y="314.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="176.0" y="299.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="161.0" y="299.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="146.0" y="299.0" width="11.0" height="11.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="267.0" y="315.0" width="9.0" height="9.0" rx="4" fill="#f4a75e" stroke="none"/>
+<rect x="54" y="207" width="300" height="300" rx="2" fill="#071018" stroke="none" opacity=".72"/>
+<rect x="76" y="298" width="256" height="123" rx="10" fill="#182431" stroke="#536577"/>
+<text x="204" y="341" font-size="25" class="white" text-anchor="middle">游戏已暂停</text>
+<rect x="102" y="359" width="204" height="42" rx="6" fill="#263443" stroke="#405164"/>
+<text x="204.0" y="387.0" font-size="19" class="dim" text-anchor="middle">继续游戏</text>
+<text x="386" y="245" font-size="22" class="white" text-anchor="start">分数 120</text>
+<text x="386" y="285" font-size="22" class="white" text-anchor="start">蛇长 15</text>
+<rect x="386" y="326" width="248" height="42" rx="6" fill="#263443" stroke="#405164"/>
+<text x="510.0" y="354.0" font-size="19" class="dim" text-anchor="middle">重开</text>
+<rect x="386" y="386" width="248" height="42" rx="6" fill="#263443" stroke="#405164"/>
+<text x="510.0" y="414.0" font-size="19" class="dim" text-anchor="middle">返回首页</text>
+<text x="54" y="558" font-size="20" class="code dim" text-anchor="start">Game.interactionPending = true</text>
+<path d="M688,347 L790,347" fill="none" stroke="#198677" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="739" y="314" font-size="18" class="teal" text-anchor="middle">框架创建</text>
+<text x="739" y="385" font-size="18" class="muted" text-anchor="middle">独立窗口</text>
+<rect x="812" y="220" width="600" height="316" rx="12" fill="#101923" stroke="#344355"/>
+<rect x="812" y="220" width="600" height="48" rx="12" fill="#182431" stroke="#344355"/>
+<text x="870" y="252" font-size="22" class="white" text-anchor="start">重新开始？</text>
+<text x="1394" y="251" font-size="19" class="dim" text-anchor="end">—   □   ×</text>
+<circle cx="830" cy="244" r="15" fill="#198677"/>
+<text x="830" y="250" font-size="18" class="white" text-anchor="middle">2</text>
+<text x="842" y="310" font-size="25" class="white" text-anchor="start">确定放弃本局，重新开始吗？</text>
+<text x="842" y="355" font-size="21" class="dim" text-anchor="start">当前进度不会保留。</text>
+<rect x="1004" y="414" width="162" height="52" rx="9" fill="none" stroke="#80e2a3" stroke-dasharray="5 4"/>
+<rect x="1009" y="419" width="152" height="42" rx="6" fill="#233547" stroke="#405164"/>
+<text x="1085.0" y="447.0" font-size="19" class="white" text-anchor="middle">取消</text>
+<rect x="1184" y="419" width="196" height="42" rx="6" fill="#80e2a3" stroke="#80e2a3"/>
+<text x="1282.0" y="447.0" font-size="20" fill="#10241b" style="fill:#10241b" text-anchor="middle">重新开始</text>
+<text x="842" y="508" font-size="19" class="dim" text-anchor="start">默认焦点：取消 · ApplicationModal</text>
+<text x="812" y="574" font-size="21" class="teal" text-anchor="start">框架独立模态窗口 · 与主窗口建立所属关系</text>
+<rect x="28" y="634" width="440" height="204" rx="10" fill="#f6f8fa" stroke="#d9dfe6"/>
+<circle cx="54" cy="664" r="15" fill="#198677"/>
+<text x="54" y="670" font-size="18" class="white" text-anchor="middle">1</text>
+<text x="79" y="671" font-size="22" class="" text-anchor="start">业务请求与交互锁</text>
+<text x="48" y="706" font-size="18" class="code teal" text-anchor="start">GameViewModel</text>
+<text x="48" y="732" font-size="18" class="code teal" text-anchor="start">→ IWindowManager.showDialogAsync</text>
+<text x="48" y="763" font-size="19" class="muted" text-anchor="start">Game 作为 requester；</text>
+<text x="48" y="791" font-size="19" class="muted" text-anchor="start">正文使用 ConfirmationRequest，</text>
+<text x="48" y="819" font-size="19" class="muted" text-anchor="start">原生标题通过 DialogOptions 提供。</text>
+<rect x="500" y="634" width="440" height="204" rx="10" fill="#f6f8fa" stroke="#d9dfe6"/>
+<circle cx="526" cy="664" r="15" fill="#198677"/>
+<text x="526" y="670" font-size="18" class="white" text-anchor="middle">2</text>
+<text x="551" y="671" font-size="22" class="" text-anchor="start">框架提供确认内容</text>
+<text x="520" y="706" font-size="18" class="code teal" text-anchor="start">ConfirmActionViewModel</text>
+<text x="520" y="732" font-size="18" class="code teal" text-anchor="start">→ 内置 ConfirmActionView</text>
+<text x="520" y="763" font-size="19" class="muted" text-anchor="start">窗口服务消费并持有确认 VM；</text>
+<text x="520" y="791" font-size="19" class="muted" text-anchor="start">主窗不声明确认宿主，</text>
+<text x="520" y="819" font-size="19" class="muted" text-anchor="start">业务不复制确认 View / VM。</text>
+<rect x="972" y="634" width="440" height="204" rx="10" fill="#f6f8fa" stroke="#d9dfe6"/>
+<circle cx="998" cy="664" r="15" fill="#198677"/>
+<text x="998" y="670" font-size="18" class="white" text-anchor="middle">3</text>
+<text x="1023" y="671" font-size="22" class="" text-anchor="start">异步结果回到原 Game</text>
+<text x="992" y="706" font-size="18" class="code teal" text-anchor="start">QFuture&lt;DialogResult&gt;</text>
+<text x="992" y="737" font-size="19" class="muted" text-anchor="start">true：复核当前请求后执行。</text>
+<text x="992" y="765" font-size="19" class="muted" text-anchor="start">false / nullopt：保持暂停。</text>
+<text x="992" y="793" font-size="19" class="muted" text-anchor="start">异常：内部诊断，解锁并保持暂停。</text>
+<text x="28" y="902" font-size="19" class="muted" text-anchor="start">只有明确接受才执行重开 / 返回；停用、销毁或旧请求结果均不得影响后来创建的 Game。</text>
+<text x="28" y="930" font-size="19" class="muted" text-anchor="start">确认关闭后业务按当前状态恢复焦点；取消到继续按钮，重开到棋盘，返回到首页开始。</text>
+</svg>

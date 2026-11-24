@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="970" viewBox="0 0 1440 970" role="img" aria-labelledby="title desc">
+<title id="title">游戏页装配 · 固定区域与覆盖层宿主</title><desc id="desc">Game 页面有 Board 和 GameStatus 两个固定子区域，以及与棋盘重叠的覆盖层 ViewHost。运行时 Game.activeItem 为空。棋盘为20乘20，示例蛇长15、分数120。</desc>
+<style>text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#202735}.code{font-family:ui-monospace,Menlo,"Noto Sans Mono",monospace}.muted{fill:#657080}.white{fill:#f5f8fa}.dim{fill:#acbac7}.green{fill:#80e2a3}.teal{fill:#198677}.gold{fill:#e6b85c}</style>
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="#198677"/></marker></defs>
+<rect x="0" y="0" width="1440" height="970" rx="0" fill="#fff" stroke="none"/>
+<text x="28" y="44" font-size="28" class="" text-anchor="start">游戏页装配 · 固定区域与覆盖层宿主</text>
+<text x="1412" y="43" font-size="19" class="muted" text-anchor="end">方案示意 · 未实现</text>
+<text x="28" y="82" font-size="20" class="muted" text-anchor="start">主页面由 Shell.activeItem 选择 Game；游戏内三个宿主各自装配一个目标 VM。</text>
+<rect x="28" y="110" width="900" height="718" rx="12" fill="#101923" stroke="#344355"/>
+<rect x="28" y="110" width="900" height="48" rx="12" fill="#182431" stroke="#344355"/>
+<text x="86" y="142" font-size="22" class="white" text-anchor="start">Qt Snake Lab · 游戏</text>
+<text x="910" y="141" font-size="19" class="dim" text-anchor="end">—   □   ×</text>
+<text x="70" y="213" font-size="22" class="code white" text-anchor="start">GameView.qml</text>
+<text x="890" y="212" font-size="21" class="green" text-anchor="end">运行中</text>
+<rect x="74" y="250" width="480" height="480" rx="2" fill="#0c151e" stroke="#425366"/>
+<path d="M98.0,250 L98.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,274.0 L554,274.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M122.0,250 L122.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,298.0 L554,298.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M146.0,250 L146.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,322.0 L554,322.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M170.0,250 L170.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,346.0 L554,346.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M194.0,250 L194.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,370.0 L554,370.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M218.0,250 L218.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,394.0 L554,394.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M242.0,250 L242.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,418.0 L554,418.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M266.0,250 L266.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,442.0 L554,442.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M290.0,250 L290.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,466.0 L554,466.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M314.0,250 L314.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,490.0 L554,490.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M338.0,250 L338.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,514.0 L554,514.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M362.0,250 L362.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,538.0 L554,538.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M386.0,250 L386.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,562.0 L554,562.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M410.0,250 L410.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,586.0 L554,586.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M434.0,250 L434.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,610.0 L554,610.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M458.0,250 L458.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,634.0 L554,634.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M482.0,250 L482.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,658.0 L554,658.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M506.0,250 L506.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,682.0 L554,682.0" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M530.0,250 L530.0,730" fill="none" stroke="#223140" stroke-width="2"/>
+<path d="M74,706.0 L554,706.0" fill="none" stroke="#223140" stroke-width="2"/>
+<rect x="316.0" y="492.0" width="20.0" height="20.0" rx="2" fill="#b6f4ce" stroke="none"/>
+<rect x="292.0" y="492.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="268.0" y="492.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="244.0" y="492.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="220.0" y="492.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="196.0" y="492.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="196.0" y="468.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="196.0" y="444.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="220.0" y="444.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="244.0" y="444.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="268.0" y="444.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="268.0" y="420.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="268.0" y="396.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="244.0" y="396.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="220.0" y="396.0" width="20.0" height="20.0" rx="2" fill="#51bb7a" stroke="none"/>
+<rect x="413.0" y="421.0" width="18.0" height="18.0" rx="4" fill="#f4a75e" stroke="none"/>
+<circle cx="89" cy="265" r="15" fill="#198677"/>
+<text x="89" y="271" font-size="18" class="white" text-anchor="middle">1</text>
+<rect x="86" y="262" width="456" height="456" rx="4" fill="none" stroke="#e6b85c" stroke-dasharray="8 6"/>
+<circle cx="523" cy="280" r="15" fill="#a1782d"/>
+<text x="523" y="286" font-size="18" class="white" text-anchor="middle">3</text>
+<text x="314" y="762" font-size="19" class="dim" text-anchor="middle">20 × 20 固定网格 · 方向键 / WASD</text>
+<rect x="586" y="250" width="308" height="274" rx="10" fill="#182431" stroke="#405164"/>
+<circle cx="604" cy="267" r="15" fill="#198677"/>
+<text x="604" y="273" font-size="18" class="white" text-anchor="middle">2</text>
+<text x="630" y="287" font-size="24" class="white" text-anchor="start">本局状态</text>
+<text x="608" y="337" font-size="20" class="dim" text-anchor="start">分数</text>
+<text x="872" y="337" font-size="21" class="white" text-anchor="end">120</text>
+<text x="608" y="384" font-size="20" class="dim" text-anchor="start">最高分</text>
+<text x="872" y="384" font-size="21" class="white" text-anchor="end">240</text>
+<text x="608" y="431" font-size="20" class="dim" text-anchor="start">蛇长</text>
+<text x="872" y="431" font-size="21" class="white" text-anchor="end">15</text>
+<text x="608" y="478" font-size="20" class="dim" text-anchor="start">难度</text>
+<text x="872" y="478" font-size="21" class="white" text-anchor="end">普通 · 160 ms</text>
+<text x="606" y="568" font-size="20" class="dim" text-anchor="start">Game 页自身的操作区</text>
+<rect x="606" y="593" width="268" height="42" rx="6" fill="#80e2a3" stroke="#80e2a3"/>
+<text x="740.0" y="621.0" font-size="20" fill="#10241b" style="fill:#10241b" text-anchor="middle">暂停</text>
+<rect x="606" y="648" width="126" height="42" rx="6" fill="#233547" stroke="#405164"/>
+<text x="669.0" y="676.0" font-size="19" class="white" text-anchor="middle">重开</text>
+<rect x="744" y="648" width="130" height="42" rx="6" fill="#233547" stroke="#405164"/>
+<text x="809.0" y="676.0" font-size="19" class="white" text-anchor="middle">返回首页</text>
+<text x="740" y="726" font-size="18" class="dim" text-anchor="middle">空格暂停 · Esc 暂停</text>
+<rect x="958" y="110" width="454" height="212" rx="10" fill="#f6f8fa" stroke="#d9dfe6"/>
+<circle cx="984" cy="140" r="15" fill="#198677"/>
+<text x="984" y="146" font-size="18" class="white" text-anchor="middle">1</text>
+<text x="1009" y="147" font-size="22" class="" text-anchor="start">棋盘 · 固定子区域</text>
+<text x="978" y="182" font-size="18" class="code teal" text-anchor="start">model: Game.board</text>
+<text x="978" y="208" font-size="18" class="code teal" text-anchor="start">BoardViewModel → BoardView.qml</text>
+<text x="978" y="234" font-size="18" class="code teal" text-anchor="start">Repeater.model: Board.model</text>
+<text x="978" y="265" font-size="19" class="muted" text-anchor="start">BoardCellModel 固定 400 行；</text>
+<text x="978" y="293" font-size="19" class="muted" text-anchor="start">Grid / Repeater 投影格子，不执行规则。</text>
+<rect x="958" y="340" width="454" height="186" rx="10" fill="#f6f8fa" stroke="#d9dfe6"/>
+<circle cx="984" cy="370" r="15" fill="#198677"/>
+<text x="984" y="376" font-size="18" class="white" text-anchor="middle">2</text>
+<text x="1009" y="377" font-size="22" class="" text-anchor="start">统计 · 固定子区域</text>
+<text x="978" y="412" font-size="18" class="code teal" text-anchor="start">model: Game.status</text>
+<text x="978" y="438" font-size="18" class="code teal" text-anchor="start">GameStatusViewModel</text>
+<text x="978" y="464" font-size="18" class="code teal" text-anchor="start">→ GameStatusView.qml</text>
+<text x="978" y="495" font-size="19" class="muted" text-anchor="start">显示分数、蛇长、难度与最高分。</text>
+<rect x="958" y="544" width="454" height="242" rx="10" fill="#f6f8fa" stroke="#d9dfe6"/>
+<circle cx="984" cy="574" r="15" fill="#198677"/>
+<text x="984" y="580" font-size="18" class="white" text-anchor="middle">3</text>
+<text x="1009" y="581" font-size="22" class="" text-anchor="start">覆盖层 · 与棋盘重叠</text>
+<text x="978" y="616" font-size="18" class="code teal" text-anchor="start">model: Game.activeItem</text>
+<text x="978" y="642" font-size="18" class="code teal" text-anchor="start">Running → null</text>
+<text x="978" y="673" font-size="19" class="muted" text-anchor="start">金色虚线只标注宿主范围，</text>
+<text x="978" y="701" font-size="19" class="muted" text-anchor="start">不是运行时可见的界面边框。</text>
+<text x="978" y="729" font-size="19" class="muted" text-anchor="start">Paused → Pause；终局 → Result。</text>
+<text x="978" y="757" font-size="19" class="muted" text-anchor="start">覆盖层选择由 Game 的 C++ 完成。</text>
+<rect x="28" y="848" width="1384" height="48" rx="10" fill="#eef7f3" stroke="#cfe5dc"/>
+<text x="48" y="879" font-size="21" class="teal" text-anchor="start">业务操作：Button / Keys → 明确的 VM 方法 → 会话 → 规则核心 → 属性 / 模型通知</text>
+<text x="28" y="925" font-size="19" class="muted" text-anchor="start">棋盘示例：15 格蛇身 = 初始 3 格 + 12 次进食，分数 120；运行时不显示暂停或结算内容。</text>
+<text x="28" y="953" font-size="19" class="muted" text-anchor="start">①②③ 是文档标记。固定子 VM 保持身份，宿主不代替 Conductor 管理生命周期。</text>
+</svg>
