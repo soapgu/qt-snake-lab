@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            qt-arch: linux_gcc_64
+          - os: macos-15
+            qt-arch: clang_64
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: 安装 Qt 6.8.3
+        uses: jurplel/install-qt-action@a9c63c7c123f3069cff414e7e482d95dfa9d8125 # v4.4.1
+        with:
+          version: '6.8.3'
+          arch: ${{ matrix.qt-arch }}
+          cache: true
+      - name: 配置
+        shell: bash
+        run: cmake --preset debug -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+      - name: 构建
+        run: cmake --build --preset debug --parallel 2
+      - name: 检查 QML
+        run: cmake --build --preset debug --target all_qmllint
+      - name: 运行集成测试
+        run: ctest --preset debug

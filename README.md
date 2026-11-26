@@ -4,7 +4,7 @@
 
 项目按交互原型、软件设计、工程实现、测试及跨平台验收推进，不设固定完成日期。学习重点是使用框架组织业务、输入与状态流、Qt 模型/通知和对象所有权。
 
-> **当前状态：阶段 2，设计已于 2026-11-24 按框架 IoC 修订，Qt 工程待实施。** 仓库只有 README、三份设计文档和网页原型，没有可运行的 Qt 游戏、正式 Qt 测试或 CI。原型已通过历史评审；框架自己的验证结果不代表本项目已经集成或验收。
+> **当前状态为阶段 3「工程与框架接入」。** Qt 应用可启动并显示中文首页。可试玩版本仍为网页原型，Qt 玩法从下一阶段开始实施。
 
 直接打开[交互原型](prototype/index.html)试玩，无需安装依赖。设计入口：[交互原型说明](docs/贪吃蛇交互原型说明.md)、[Qt 实现方案](docs/贪吃蛇Qt实现方案.md)、[Qt 源码结构设计](docs/贪吃蛇Qt源码结构设计.md)。
 
@@ -38,7 +38,7 @@
 | 原生平台 | macOS arm64、银河麒麟 Linux x86_64 |
 | CI | macOS 与通用 Linux；麒麟单独原生验收 |
 
-未来在完成 Qt 初始化后、创建业务 QML 模块前接入框架：
+根 CMake 在完成 Qt 初始化后、创建业务 QML 模块前接入框架：
 
 ```cmake
 include(FetchContent)
@@ -47,6 +47,7 @@ set(CALIBURN_BUILD_TESTS OFF CACHE BOOL "不构建框架测试" FORCE)
 FetchContent_Declare(CaliburnMicroQt
     GIT_REPOSITORY https://github.com/soapgu/caliburn-micro-qt.git
     GIT_TAG v1.2.0
+    GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(CaliburnMicroQt)
 ```
@@ -55,7 +56,18 @@ FetchContent_MakeAvailable(CaliburnMicroQt)
 
 首次配置下载固定版本。升级时更新标签、重新运行 CMake 配置并复验集成。本地联调用 `FETCHCONTENT_SOURCE_DIR_CALIBURNMICROQT` 指向已有框架源码，覆盖时记录实际框架提交。公共预设不写个人 Qt/源码路径，个人路径放不提交的 CMakeUserPresets.json。
 
-上述为待实施配置，当前仓库尚不能执行 Qt 配置或构建。设计接口已按标签 `v1.2.0` 对应的本地框架源码核对。
+### 本地构建与启动
+
+将 `QT_ROOT` 设为 Qt 6.8.3 kit 的路径，确保 Ninja 在 PATH 中：
+
+```sh
+cmake --preset debug -DCMAKE_PREFIX_PATH="$QT_ROOT"
+cmake --build --preset debug
+cmake --build --preset debug --target all_qmllint
+ctest --preset debug
+```
+
+macOS 运行 `open build/debug/bin/QtSnakeLabApp.app`，Linux 从图形会话运行 `./build/debug/bin/QtSnakeLabApp`。Qt Creator 与本地覆盖的用法见[贡献说明](CONTRIBUTING.md)。
 
 ## 3. 玩法、页面与交互
 
@@ -78,6 +90,8 @@ FetchContent_MakeAvailable(CaliburnMicroQt)
 初始窗口 1280 × 800，验收同时覆盖 800 × 600；内容宽度小于 700 时上下排列，允许纵向滚动，不横向溢出。缩放仅改变显示尺寸，不改变逻辑棋盘。
 
 ## 4. MVVM 与业务职责
+
+本节描述首版目标。当前阶段已实现 Shell、Home 和窗口服务的装配。
 
 框架能力直接复用，不在本项目重新实现通用 MVVM 层。旧设计中的 ViewRegistry、ActionBinding、DialogService、DialogHost 和业务自建确认框已撤销；业务操作采用显式 QML 绑定，不存在自动动作装配。
 
@@ -118,17 +132,17 @@ SettingsService 唯一保存内存设置，负责默认值、业务校验、最�
 | --- | --- |
 | [交互原型说明](docs/贪吃蛇交互原型说明.md) | 网页行为、历史评审证据和 Qt 差异；原型资源保持独立 |
 | [Qt 实现方案](docs/贪吃蛇Qt实现方案.md) | 框架 IoC 接入、职责、玩法、确认/焦点、实施步骤与验收 |
-| [Qt 源码结构设计](docs/贪吃蛇Qt源码结构设计.md) | 目标业务文件、接口、所有权、测试映射和三类关系图，全部源码待实现 |
+| [Qt 源码结构设计](docs/贪吃蛇Qt源码结构设计.md) | 阶段 3 已实现的工程基础与后续业务源码设计 |
 
 ```text
 qt-snake-lab/
-├── README.md、docs/、prototype/         # 当前已存在
+├── README.md、docs/、prototype/         # 文档与历史网页原型
 ├── src/
 │   ├── app/                            # AppBootstrapper、Provider、构造注入与入口
 │   ├── domain/                         # 无 Qt 规则核心
 │   ├── application/                    # 会话、设置与抽象依赖
 │   ├── infrastructure/                 # QTimer、QSettings
-│   └── presentation/                   # 业务 VM、模型、枚举
+│   └── viewmodels/                     # 业务 VM、模型、枚举
 ├── qml/views/、qml/theme/               # 八个业务 View 与主题
 ├── third_party/boost-di/                # 业务 DI 单头文件与许可证
 ├── tests/cpp/、tests/qml/、tests/support/
@@ -137,7 +151,7 @@ qt-snake-lab/
 └── CMakePresets.json
 ```
 
-除了标明已存在的内容，其余均为计划新增，不创建空目录或占位源码。没有项目内 mvvm 支撑目录。工程基础阶段再补中文 AGENTS.md、贡献说明、变更记录、忽略文件及 MIT 许可证；计划采用 MIT 不表示当前已有许可证文件。
+上图包含首版目标目录。当前已具备装配层、Shell/Home 源码和 QML、Boost.Ext.DI、C++ 集成测试、CI 与构建预设。项目规则见 [AGENTS.md](AGENTS.md)，变更见[变更记录](CHANGELOG.md)，项目许可见 [MIT 许可证](LICENSE)。
 
 ## 6. 分阶段实施与验证
 
@@ -146,7 +160,7 @@ qt-snake-lab/
 | 0．规划发布 | 历史已完成 | 独立仓库及中文 README |
 | 1．交互原型 | 历史评审通过 | 完整网页流程；记录仍以 2026-09-30 实测为准 |
 | 2．软件设计 | 本次已修订 | 框架 IoC、单一业务 Provider、按需 Game 创建与内置确认窗口 |
-| 3．工程基础 | 未实施 | Qt 工程、框架与静态插件接入、Provider 和最小 Shell/Home、预设、基础 CI |
+| 3．工程基础 | 已实现 | Qt 工程、框架与静态插件接入、Provider 和最小 Shell/Home、预设、集成测试与 CI 工作流 |
 | 4．规则与会话 | 未实施 | 规则、计时、设置与存储测试，暂停恢复及结算一次 |
 | 5．MVVM 闭环 | 未实施 | 八个业务 VM、Game 创建回调、模型、View 与真实框架装配和导航 |
 | 6．完整应用 | 未实施 | 确认、焦点、样式、Game 动态回收、最高分及重启恢复 |
@@ -154,11 +168,11 @@ qt-snake-lab/
 
 每阶段先复核接口，再实现和验证，最后按证据更新状态。项目代码未实施时不把设计表格或框架示例测试记为本项目验收通过。
 
-自动测试覆盖规则边界、五种会话状态、单次计时、设置严格解码/精确通知、Provider 的共享服务身份、Game 按需创建与关闭、异步确认所有结果、棋盘模型和 QML 实际输入。框架只做业务接入集成验证，不在项目里复制通用框架测试。
+后续阶段的自动测试将覆盖规则边界、五种会话状态、单次计时、设置严格解码/精确通知、Provider 的共享服务身份、Game 按需创建与关闭、异步确认所有结果、棋盘模型和 QML 实际输入。框架只做业务接入集成验证，不在项目里复制通用框架测试。
 
 GUI 检查包含真实焦点、按钮原生空格、重复键过滤、独立模态窗口、失焦暂停、尺寸、高 DPI 和重启设置。macOS arm64 与麒麟 x86_64 分别原生构建和启动；macOS .app 与麒麟应用目录包均待制作。离屏测试、通用 Linux CI 不替代麒麟原生 GUI/分发验收。
 
-当前只有原型的历史语法检查、19 项临时规则/会话断言及浏览器试玩记录，详情见原型说明；双击离线文件、原生失焦等保留原来的未验证状态。未执行本项目 Qt 配置、构建、CTest、qmllint 或平台 GUI 验收。
+阶段 3 的验证结果见[接入验收记录](docs/贪吃蛇Qt实现方案.md#工程与框架接入验收记录)。网页原型的语法检查、19 项临时规则与会话断言及试玩记录见原型说明。
 
 ## 7. 项目约定与后续扩展
 

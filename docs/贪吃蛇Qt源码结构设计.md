@@ -4,7 +4,7 @@
 
 本文维护目标文件、业务接口、通知、依赖和所有权；[Qt 实现方案](贪吃蛇Qt实现方案.md)维护接入步骤、行为与验收；[交互原型说明](贪吃蛇交互原型说明.md)保留原型事实和历史检查记录。
 
-**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。以下业务源码、QML、构建与测试均待实施。
+**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。其余接口和目录为首版设计。
 
 FetchContent 默认固定 `v1.2.0`，对应提交 `5fe14bf76a459eaf0f14ae8c6944fa67806063d4`。当前项目仍处于设计阶段。
 
@@ -20,7 +20,7 @@ qt-snake-lab/
 │   ├── domain/                        # 无 Qt 的值类型与 SnakeGame
 │   ├── application/                   # 会话、设置服务、单次计时和读写接口
 │   ├── infrastructure/                # QtTickSource、QSettingsStore
-│   └── presentation/                  # 八个业务 VM、棋盘模型、枚举桥接
+│   └── viewmodels/                    # 八个业务 VM、棋盘模型、枚举桥接
 ├── qml/
 │   ├── views/                         # 八个业务 View
 │   └── theme/Theme.qml                # 业务样式单例
@@ -35,7 +35,7 @@ qt-snake-lab/
 └── CMakePresets.json
 ```
 
-没有项目内 `src/presentation/mvvm/`、`qml/mvvm/` 或复制的框架源码。FetchContent 默认下载到构建目录 `_deps`；本地联调用 `FETCHCONTENT_SOURCE_DIR_CALIBURNMICROQT` 覆盖，不把个人绝对路径提交到预设。完整声明见[实现方案的接入章节](贪吃蛇Qt实现方案.md#21-fetchcontent-与模块链接)。
+没有项目内 `src/viewmodels/mvvm/`、`qml/mvvm/` 或复制的框架源码。FetchContent 默认下载到构建目录 `_deps`；本地联调用 `FETCHCONTENT_SOURCE_DIR_CALIBURNMICROQT` 覆盖，不把个人绝对路径提交到预设。完整声明见[实现方案的接入章节](贪吃蛇Qt实现方案.md#21-fetchcontent-与模块链接)。
 
 | 目标 | 职责与依赖 |
 | --- | --- |
@@ -49,9 +49,9 @@ qt-snake-lab/
 
 业务模块声明 `CLASS_NAME QtSnakeLabModulePlugin`、`RESOURCE_PREFIX /qt/qml`、`DEPENDENCIES TARGET CaliburnMicroQt`；入口显式导入框架和业务静态插件。测试复用同一业务实现，不复制业务源码，不构建框架仓库的示例/测试。
 
-## 3. 待新增业务文件
+## 3. 业务文件
 
-本节所有文件均未实现，不为不存在的文件创建 Markdown 链接。配对 .h/.cpp 在同一行列出。
+阶段 3 已实现入口、AppBootstrapper、ApplicationInstanceProvider、Shell/Home VM 和两份对应 QML。表中其余文件为后续目标，配对 .h/.cpp 在同一行列出。
 
 ### 3.1 QML View 与主题
 
@@ -97,16 +97,16 @@ qt-snake-lab/
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/presentation/GameEnumsQml.h` | GameEnums 注册及领域/会话枚举逐值桥接 |
-| `src/presentation/ShellViewModel.h/.cpp` | 框架集合型 Conductor，定义并持有类型化 Game 创建回调，管理常驻 Home、按需 Game 与窗口失焦转发 |
-| `src/presentation/HomeViewModel.h/.cpp` | Screen、Difficulty 子项、开始意图与首页条件 |
-| `src/presentation/DifficultyViewModel.h/.cpp` | 所选难度、间隔/成绩、精确设置通知、选择操作 |
-| `src/presentation/GameViewModel.h/.cpp` | 框架集合型 Conductor、固定 Board/Status、Pause/Result 选择、会话操作和异步确认 |
-| `src/presentation/BoardViewModel.h/.cpp` | 快照投影、模型与方向/中文说明、转向条件和参数校验 |
-| `src/presentation/GameStatusViewModel.h/.cpp` | 会话统计与按难度过滤的最高分通知 |
-| `src/presentation/PauseViewModel.h/.cpp` | 暂停事实和操作意图，无同级 VM 调用 |
-| `src/presentation/ResultViewModel.h/.cpp` | 终局事实、匹配难度成绩与再玩/返回意图 |
-| `src/presentation/BoardCellModel.h/.cpp` | 固定 400 行列表模型，提交全部投影后通知变化格子 |
+| `src/viewmodels/GameEnumsQml.h` | GameEnums 注册及领域/会话枚举逐值桥接 |
+| `src/viewmodels/ShellViewModel.h/.cpp` | 框架集合型 Conductor，定义并持有类型化 Game 创建回调，管理常驻 Home、按需 Game 与窗口失焦转发 |
+| `src/viewmodels/HomeViewModel.h/.cpp` | Screen、Difficulty 子项、开始意图与首页条件 |
+| `src/viewmodels/DifficultyViewModel.h/.cpp` | 所选难度、间隔/成绩、精确设置通知、选择操作 |
+| `src/viewmodels/GameViewModel.h/.cpp` | 框架集合型 Conductor、固定 Board/Status、Pause/Result 选择、会话操作和异步确认 |
+| `src/viewmodels/BoardViewModel.h/.cpp` | 快照投影、模型与方向/中文说明、转向条件和参数校验 |
+| `src/viewmodels/GameStatusViewModel.h/.cpp` | 会话统计与按难度过滤的最高分通知 |
+| `src/viewmodels/PauseViewModel.h/.cpp` | 暂停事实和操作意图，无同级 VM 调用 |
+| `src/viewmodels/ResultViewModel.h/.cpp` | 终局事实、匹配难度成绩与再玩/返回意图 |
+| `src/viewmodels/BoardCellModel.h/.cpp` | 固定 400 行列表模型，提交全部投影后通知变化格子 |
 
 ## 4. 业务关键契约（待实现）
 
@@ -375,7 +375,7 @@ Button {
 
 焦点属于业务 View：各 View 可提供只读 defaultFocusItem，业务在 host.itemChanged/组件完成及相关状态通知后选择目标；不要求框架 ViewHost 具有该接口。开始/继续/重开到棋盘，暂停/取消确认到继续按钮，终局到再玩，首页到开始。确认窗口关闭时框架先恢复有效原焦点，业务再按当前状态纠正目标；失焦不强制聚焦、不自动继续。只在窗口活动且目标可见启用时请求焦点，不把控件指针传给 VM。
 
-## 7. 测试目标与验收（均待实施）
+## 7. 测试目标与验收
 
 ### 7.1 替身与夹具
 
@@ -391,7 +391,7 @@ FakeWindowManager 不负责证明真实窗口/焦点；这部分通过真实框�
 
 ### 7.2 业务测试与场景
 
-| 计划测试文件 | 验证责任 |
+| 测试文件 | 验证责任 |
 | --- | --- |
 | `tests/cpp/TestSnakeGame.cpp` | 初始化、移动、增长、计分、墙/身体、尾格、食物、填满与终局无变化 |
 | `tests/cpp/TestGameSession.cpp` | 五状态、转向窗口、单次计时、暂停不推进、恢复完整间隔、重开/返回、结算一次 |
@@ -401,7 +401,7 @@ FakeWindowManager 不负责证明真实窗口/焦点；这部分通过真实框�
 | `tests/cpp/TestNavigation.cpp` | 创建回调返回空或抛异常时留 Home 且可重试、重复开始、Game 空/Pause/Result 选择、Home VM 保留、返回后 Game 回收与再次创建；核对真实 void 请求和通知 |
 | `tests/cpp/TestGameConfirmation.cpp` | 先暂停、锁覆盖结果交付、接受/取消/nullopt/异常、重复请求、停用/销毁与旧代次结果隔离 |
 | `tests/cpp/TestPresentation.cpp` | 属性/条件通知、方向校验、Pause/Result 意图、按终局难度更新成绩、BoardCellModel 数据与通知 |
-| `tests/cpp/TestFrameworkIntegration.cpp` | 生产 Bootstrapper 与 Provider、显式根工厂、启动无 Game、真实回调按需创建 Game、框架与业务共用窗口服务、typed 注入与静态资源、View 先于 VM 释放、退出及启动失败后解绑 IoC |
+| `tests/cpp/TestFrameworkIntegration.cpp` | 阶段 3 已覆盖生产 Bootstrapper 与 Provider、静态资源、typed Shell/Home 注入和激活、共享窗口服务、View 先于 VM 释放及退出/失败后解绑 IoC。Game 按需创建随业务装配补充。 |
 | `tests/qml/tst_game_flow.qml` | 实际首页/游戏/覆盖层、按钮与 enabled、键盘传播/重复过滤、暂停/结算/确认后焦点及旧页面无悬挂绑定 |
 
 只测试业务对框架的使用，不新增项目内通用生命周期、动作绑定、视图注册器或弹窗服务的单元测试。模型使用 QAbstractItemModelTester 和 QSignalSpy；会话/VM 使用真实 SettingsService 与隔离存储。Qt Quick 集成测试通过会话/手动时钟推进终局，不直写 VM 伪造业务结果。

@@ -8,7 +8,7 @@
 
 **2026-11-24 设计修订。** FetchContent 固定到 Caliburn.Micro.Qt `v1.2.0`。框架负责 Provider 的绑定、窗口服务解析与退出解绑，应用使用 Boost.Ext.DI v1.3.2 绑定业务依赖。Shell 和按需创建的 Game 共用同一个 Provider，确认继续使用框架内置独立模态窗口。
 
-当前仓库只有 README、三份设计文档和 prototype 下三个网页资源；没有 Qt 工程、C++/QML 源码、正式测试或 CI。本次更新设计，不创建工程或占位文件，不宣称 Qt 构建、自动测试或平台验收通过。文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
+「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。后续章节继续描述首版目标，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
 
 ## 2. 框架接入与应用边界
 
@@ -16,7 +16,7 @@
 
 框架公开 C++ 目标为 `Caliburn::MicroQt`，QML 导入为 `Caliburn.Micro.Qt 1.0`，头文件使用 `<CaliburnMicroQt/类型名.h>`。它是源码静态 QML 模块，目前没有安装导出的 `find_package(CaliburnMicroQt)` 接口。
 
-以下是未来根 CMake 的接入片段，不是已经存在的工程：
+根 CMake 中的接入片段如下：
 
 ```cmake
 cmake_minimum_required(VERSION 3.21)
@@ -36,6 +36,7 @@ set(CALIBURN_BUILD_TESTS OFF CACHE BOOL "不构建框架测试" FORCE)
 FetchContent_Declare(CaliburnMicroQt
     GIT_REPOSITORY https://github.com/soapgu/caliburn-micro-qt.git
     GIT_TAG v1.2.0
+    GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(CaliburnMicroQt)
 ```
@@ -55,7 +56,7 @@ cmake -S . -B build/debug -G Ninja -DCMAKE_PREFIX_PATH="$QT_ROOT" \
 cmake --build build/debug
 ```
 
-`QT_ROOT` 为本机 Qt kit，`CALIBURN_SOURCE` 为已有框架检出目录；本地覆盖由用户维护检出内容，集成记录需标明实际框架提交。个人绝对路径只写命令或不提交的 `CMakeUserPresets.json`，公共预设不写开发机路径。网络下载过一次不等于可在全新构建目录离线配置；离线使用已有完整源码覆盖。以上命令待工程实施后才可运行。
+`QT_ROOT` 为本机 Qt kit，`CALIBURN_SOURCE` 为已有框架检出目录；本地覆盖由用户维护检出内容，集成记录需标明实际框架提交。个人绝对路径只写命令或不提交的 `CMakeUserPresets.json`，公共预设不写开发机路径。网络下载过一次不等于可在全新构建目录离线配置；离线使用已有完整源码覆盖。切换源码来源时使用独立构建目录。
 
 ### 2.2 框架已提供与业务待实现
 
@@ -67,7 +68,7 @@ cmake --build build/debug
 | 输入与操作 | 使用 Qt 原生属性绑定和 Keys | 显式 enabled/onClicked、键盘识别、焦点和业务前置检查 |
 | 装配 | `IInstanceProvider`、`InstanceProvider<Injector>`、`TypedIoC<Provider>`、Bootstrapper 绑定与解绑 | Boost.Ext.DI 绑定、显式 Shell 根工厂、Game 创建回调 |
 
-**迁移说明（旧设计已废弃）**：项目不再新增 `src/presentation/mvvm/`、`qml/mvvm/`，不实现 ViewRegistry、ActionBinding、ActionButton、KeyActionBinding、IDialogService、DialogService、DialogHost 或业务自己的 ConfirmAction VM/View。旧 `removeItem()`、`cancelFor()`、固定九对视图注册和手工根引擎装配契约撤销。业务操作使用显式 QML 绑定。
+**迁移说明（旧设计已废弃）**：项目不再新增 `src/viewmodels/mvvm/`、`qml/mvvm/`，不实现 ViewRegistry、ActionBinding、ActionButton、KeyActionBinding、IDialogService、DialogService、DialogHost 或业务自己的 ConfirmAction VM/View。旧 `removeItem()`、`cancelFor()`、固定九对视图注册和手工根引擎装配契约撤销。业务操作使用显式 QML 绑定。
 
 ## 3. 目标结构、装配与生命周期
 
@@ -248,20 +249,28 @@ ViewHost 提供 FocusScope 和加载，不自动驱动 VM 生命周期，也没�
 
 ## 6. 实施顺序与验收
 
-| 步骤 | 待实施内容 | 验收条件 |
+| 步骤 | 实施内容 | 验收条件 |
 | --- | --- | --- |
-| 工程与框架接入 | CMake、固定框架版本、业务静态模块、AppBootstrapper、Provider、最小 Shell/Home、预设和基础 CI | 框架示例/测试关闭，核对静态插件、资源、窗口服务身份、typed 注入、根启动、View/VM 回收与 IoC 解绑 |
+| 工程与框架接入（已实现） | CMake、固定框架版本、业务静态模块、AppBootstrapper、Provider、最小 Shell/Home、预设和基础 CI | 框架示例/测试关闭，核对静态插件、资源、窗口服务身份、typed 注入、根启动、View/VM 回收与 IoC 解绑 |
 | 规则核心 | 值类型、SnakeGame、固定随机输入及测试 | 初始化、转向限制、增长、碰撞、尾格、食物、满格与终局重复推进；规则库不链接 Qt |
 | 会话与设置 | 单次计时、SettingsService、QSettingsStore、会话与替身 | 五状态、取消调度、暂停恢复、结算一次、精确通知、严格解码和保存失败恢复；测试隔离用户设置 |
 | 业务装配与显示 | 八个业务 VM、Game 创建回调、棋盘模型与基本 View | 启动无 Game，开始时装配完整 Game 子树，共用窗口与业务服务。空值或异常保留首页且可重试，返回后再次开始创建新 Game。验证模型通知与空覆盖层 |
 | 完整交互与释放 | 内置确认窗口接入、交互锁、焦点、主题及 Game 返回关闭 | 接受/取消/空结果/异常；重复请求隔离；旧结果失效；暂停/再玩保留 Game；返回先释放 View 后回收 VM；下次开始为新实例 |
 | 跨平台交付 | macOS/通用 Linux CI、麒麟原生构建、GUI 与分发记录 | 实际窗口、键盘、模态、失焦、高 DPI、重启设置和脱离构建目录启动；通用 Linux 不替代麒麟验收 |
 
-工程基础阶段再补中文 AGENTS.md、贡献说明、变更记录、忽略文件及 MIT 许可证。Qt Test 与 Qt Quick Test 接入 CTest，QML 测试使用业务真实 VM 和可控依赖；框架内部行为由框架维护，业务测试只覆盖真实接入及自己的边界，不复制框架测试套件。
+工程基础已加入中文项目规则、贡献说明、变更记录、忽略文件和 MIT 许可证。Qt Test 已接入 CTest，用生产 Bootstrapper 和真实静态 QML 模块验证接入。Qt Quick Test 随业务交互加入，使用真实业务 VM 和可控依赖。
 
 macOS 规划 .app 与 Qt QML 部署脚本；麒麟规划原生构建应用目录包，核对 Qt 动态库、QML 模块、平台插件、qt.conf 和系统依赖。每个平台独立构建目录，公共预设不含个人路径。分发产物均待制作和验证。
 
 每步实施前复核[源码结构设计](贪吃蛇Qt源码结构设计.md)，实施后按代码和证据更新状态。离屏自动测试不替代真实焦点、原生模态窗口及平台 GUI 验收。历史网页检查与旧仓库外 DI 概念验证不证明本次框架接入已经通过。
+
+### 工程与框架接入验收记录
+
+2026-11-24 在 macOS 27.2.1 arm64 使用 Qt 6.8.3、CMake 3.22.1 和 Ninja 验证。默认 FetchContent 与本地源码覆盖均使用框架提交 `5fe14bf76a459eaf0f14ae8c6944fa67806063d4`。两个独立构建目录均通过配置、构建、`all_qmllint` 和两项 CTest。两项测试覆盖真实 Shell/Home 启动、关闭释放及根视图缺失时的失败清理。
+
+打开构建得到的 macOS `.app`，确认中文首页渲染和退出按钮关闭进程。使用 Cocoa 平台运行同一套启动集成测试，确认原生初始窗口可渲染，缩至 800 × 600 后仍可渲染并通过退出按钮关闭。初始配置为 1280 × 800，本机窗口管理器按当前屏幕工作区限制了实际初始高度。
+
+macOS 与通用 Linux 的 GitHub Actions 工作流已定义，远端运行结果待验证。麒麟原生 GUI 和分发验收在跨平台交付阶段进行。
 
 ## 7. 本次文档依据与后续核对
 

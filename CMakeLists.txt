@@ -1,0 +1,68 @@
+cmake_minimum_required(VERSION 3.21)
+project(QtSnakeLab VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(Qt6 6.8.3 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
+qt_standard_project_setup(REQUIRES 6.8)
+set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
+set(QML_IMPORT_PATH "${QT_QML_OUTPUT_DIRECTORY}" CACHE STRING "Qt Creator 的 QML 导入目录")
+
+include(FetchContent)
+set(CALIBURN_BUILD_EXAMPLE OFF CACHE BOOL "不构建框架示例" FORCE)
+set(CALIBURN_BUILD_TESTS OFF CACHE BOOL "不构建框架测试" FORCE)
+FetchContent_Declare(CaliburnMicroQt
+    GIT_REPOSITORY https://github.com/soapgu/caliburn-micro-qt.git
+    GIT_TAG v1.2.0
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(CaliburnMicroQt)
+
+add_library(SnakeBoostDI INTERFACE)
+target_include_directories(SnakeBoostDI SYSTEM INTERFACE third_party/boost-di/include)
+
+set_source_files_properties(qml/views/ShellView.qml PROPERTIES QT_RESOURCE_ALIAS views/ShellView.qml)
+set_source_files_properties(qml/views/HomeView.qml PROPERTIES QT_RESOURCE_ALIAS views/HomeView.qml)
+qt_add_qml_module(QtSnakeLabModule
+    STATIC
+    URI QtSnakeLab
+    VERSION 1.0
+    CLASS_NAME QtSnakeLabModulePlugin
+    RESOURCE_PREFIX /qt/qml
+    DEPENDENCIES TARGET CaliburnMicroQt
+    SOURCES
+        src/viewmodels/HomeViewModel.h src/viewmodels/HomeViewModel.cpp
+        src/viewmodels/ShellViewModel.h src/viewmodels/ShellViewModel.cpp
+    QML_FILES qml/views/ShellView.qml qml/views/HomeView.qml
+)
+target_include_directories(QtSnakeLabModule PUBLIC src/viewmodels)
+target_link_libraries(QtSnakeLabModule PUBLIC Caliburn::MicroQt PRIVATE Qt6::Quick Qt6::QuickControls2)
+
+add_library(SnakeComposition STATIC src/app/AppBootstrapper.cpp src/app/AppBootstrapper.h
+    src/app/ApplicationInstanceProvider.h)
+target_include_directories(SnakeComposition PUBLIC src/app)
+target_link_libraries(SnakeComposition PUBLIC QtSnakeLabModule PRIVATE SnakeBoostDI Qt6::QuickControls2)
+
+add_executable(QtSnakeLabApp MACOSX_BUNDLE src/app/main.cpp)
+target_link_libraries(QtSnakeLabApp PRIVATE SnakeComposition QtSnakeLabModuleplugin)
+set_target_properties(QtSnakeLabApp PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "com.soapgu.qtsnakelab"
+    MACOSX_BUNDLE_BUNDLE_NAME "Qt Snake Lab"
+)
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 6.8.3 REQUIRED COMPONENTS Test)
+    add_executable(QtSnakeLabIntegrationTests tests/cpp/TestFrameworkIntegration.cpp)
+    target_link_libraries(QtSnakeLabIntegrationTests PRIVATE
+        SnakeComposition SnakeBoostDI QtSnakeLabModuleplugin Qt6::Quick Qt6::Test)
+    add_test(NAME framework_startup COMMAND QtSnakeLabIntegrationTests)
+    add_test(NAME framework_startup_failure COMMAND QtSnakeLabIntegrationTests --missing-root-view)
+    set_tests_properties(framework_startup framework_startup_failure PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+        TIMEOUT 30
+    )
+endif()
