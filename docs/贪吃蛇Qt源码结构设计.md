@@ -4,7 +4,7 @@
 
 本文维护目标文件、业务接口、通知、依赖和所有权；[Qt 实现方案](贪吃蛇Qt实现方案.md)维护接入步骤、行为与验收；[交互原型说明](贪吃蛇交互原型说明.md)保留原型事实和历史检查记录。
 
-**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。其余接口和目录为首版设计。
+**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心及测试，会话与后续接口仍为首版设计。
 
 FetchContent 默认固定 `v1.2.0`，对应提交 `5fe14bf76a459eaf0f14ae8c6944fa67806063d4`。当前项目仍处于设计阶段。
 
@@ -51,7 +51,7 @@ qt-snake-lab/
 
 ## 3. 业务文件
 
-阶段 3 已实现入口、AppBootstrapper、ApplicationInstanceProvider、Shell/Home VM 和两份对应 QML。表中其余文件为后续目标，配对 .h/.cpp 在同一行列出。
+阶段 3 已实现入口、AppBootstrapper、ApplicationInstanceProvider、Shell/Home VM 和两份对应 QML。阶段 4 已实现 `src/domain/` 下的值类型和 SnakeGame。表中其余文件为后续目标，配对 .h/.cpp 在同一行列出。
 
 ### 3.1 QML View 与主题
 
@@ -108,7 +108,7 @@ qt-snake-lab/
 | `src/viewmodels/ResultViewModel.h/.cpp` | 终局事实、匹配难度成绩与再玩/返回意图 |
 | `src/viewmodels/BoardCellModel.h/.cpp` | 固定 400 行列表模型，提交全部投影后通知变化格子 |
 
-## 4. 业务关键契约（待实现）
+## 4. 业务关键契约
 
 业务类型位于 snake 命名空间。恒定子对象使用 CONSTANT，动态只读属性使用 Q_PROPERTY/READ/NOTIFY，完整状态提交后只通知实际变化。QML 显式调用 Q_INVOKABLE；装配和生命周期由 C++ 处理。
 
@@ -128,11 +128,11 @@ qt-snake-lab/
 
 桥接采用嵌套 enum class：State、Direction、Difficulty、EndReason、PauseReason、CellType；CellType 为 Empty/Head/Body/Food。声明 Q_CLASSINFO("RegisterEnumClassesUnscoped", "false")，QML 使用 GameEnums.State.Running 等带枚举名常量；VM 声明 RegisterEnumsFromRelatedTypes=false，普通 C++ 层不包含桥接头文件。QML 操作 int 参数严格校验再转领域枚举，不依赖枚举整数值巧合。[Qt 枚举说明](https://doc.qt.io/qt-6.8/qtqml-cppintegration-data.html)
 
-### 4.2 规则核心
+### 4.2 规则核心（已实现）
 
 | 对象 | 目标关键契约 | 输入、输出与前置条件 |
 | --- | --- | --- |
-| `SnakeGame` | `using RandomIndex = std::function<std::size_t(std::size_t)>`；`explicit SnakeGame(RandomIndex randomIndex)` | 核心持有函数对象；输入 n>0，函数必须返回 [0,n) 索引；生产 lambda 按值捕获已播种的 mt19937，不借用栈外随机引擎 |
+| `SnakeGame` | `SnakeGame()`、`explicit SnakeGame(RandomIndex randomIndex)`，其中 `RandomIndex = std::function<std::size_t(std::size_t)>` | 默认构造使用实例自有的 mt19937 和均匀整数分布。自定义回调接收 n>0 并返回 [0,n) 索引，空函数抛出 std::invalid_argument，越界索引抛出 std::out_of_range |
 | `SnakeGame` | `void initialize()`、`void clear()` | initialize 创建固定初始蛇并放食物；两者清空待转向及结束原因，clear 返回空蛇快照 |
 | `SnakeGame` | `bool requestDirection(Direction direction)` | 活动且非终局时接受第一次有效请求；同向、反向、无效值及待转向已存在返回 false，不消费额外机会 |
 | `SnakeGame` | `StepResult step()` | 消费待转向，计算增长/碰撞再提交合法移动；碰撞保存尝试方向但保留合法蛇格、食物及分数；满格返回 Won |
@@ -146,7 +146,7 @@ qt-snake-lab/
 | --- | --- | --- |
 | `ITickSource` | QObject 抽象接口；`virtual void arm(int delayMs)=0`、`virtual void disarm()=0`、`virtual bool armed() const=0`；信号 `void timeout()` | arm 仅接受正间隔，替换旧安排；disarm 幂等；超时先清除 armed，再同步发一次信号；旧安排取消后不能补发 |
 | `QtTickSource` | `explicit QtTickSource(QObject *parent=nullptr)`；实现上述接口 | 持有单次、PreciseTimer 类型的 QTimer；同 GUI 线程直接连接 timeout，不使用排队连接或累计补步 |
-| `GameSessionService` | `GameSessionService(SettingsService &settings, ITickSource &clock, SnakeGame::RandomIndex randomIndex, QObject *parent=nullptr)` | 引用非空且长于会话；按值持有唯一 SnakeGame，初态 Ready，不自动开始 |
+| `GameSessionService` | `GameSessionService(SettingsService &settings, ITickSource &clock, SnakeGame game = SnakeGame{}, QObject *parent=nullptr)` | 引用的服务寿命覆盖会话。会话按值持有唯一 SnakeGame，生产使用默认构造，测试可传入带固定回调的实例。初态 Ready，不自动开始 |
 | `GameSessionService` | `SessionState state() const`、`GameSnapshot snapshot() const`、`Difficulty difficulty() const`、`int intervalMs() const`、`EndReason endReason() const`、`PauseReason pauseReason() const` | Ready 的 difficulty 读取 SettingsService 的所选难度，其余读取本局固定难度；intervalMs 按该难度计算；Ready 快照为空，结束/暂停原因为 None |
 | `GameSessionService` | `bool start()`、`bool selectDifficulty(Difficulty difficulty)` | 仅 Ready；start 初始化并安排完整间隔；selectDifficulty 校验枚举并调用 SettingsService.setSelectedDifficulty，保存失败仍返回 true（请求已接受）；只有所选难度实际变化才发 sessionChanged，同档保存/重试不发 |
 | `GameSessionService` | `bool requestDirection(Direction direction)` | 仅 Running，返回核心是否接受；不重置计时，不在请求时更新已提交方向 |
@@ -393,7 +393,7 @@ FakeWindowManager 不负责证明真实窗口/焦点；这部分通过真实框�
 
 | 测试文件 | 验证责任 |
 | --- | --- |
-| `tests/cpp/TestSnakeGame.cpp` | 初始化、移动、增长、计分、墙/身体、尾格、食物、填满与终局无变化 |
+| `tests/cpp/TestSnakeGame.cpp` | 已覆盖初始化与快照隔离、移动与转向、增长计分、墙/身体、尾格、食物、满格、终局与重置，以及随机回调失败后的状态一致性 |
 | `tests/cpp/TestGameSession.cpp` | 五状态、转向窗口、单次计时、暂停不推进、恢复完整间隔、重开/返回、结算一次 |
 | `tests/cpp/TestSettingsService.cpp` | 默认/非法数据、最高分 max、精确通知和难度过滤、完整缓存可读、保存失败内存保留与恢复 |
 | `tests/cpp/TestQSettingsStore.cpp` | 严格解码、四键读写/其他键保留、隔离路径、跨实例恢复与读写失败 |
@@ -410,7 +410,7 @@ CTest 默认离屏/software，Qt Quick Test 另需 QuickTest；all_qmllint 检�
 
 ## 8. 三类关系图
 
-图中标注“框架”的节点是外部依赖，业务节点均待实现；不表示启动时所有 VM 同时存在。
+图中标注“框架”的节点是外部依赖，业务节点描述首版目标结构。启动时仅装配该阶段所需的 VM。
 
 ### 8.1 QML 文件装配图
 

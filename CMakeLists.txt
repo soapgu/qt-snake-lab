@@ -20,6 +20,10 @@ FetchContent_Declare(CaliburnMicroQt
 )
 FetchContent_MakeAvailable(CaliburnMicroQt)
 
+add_library(SnakeDomain STATIC src/domain/GameTypes.h src/domain/SnakeGame.h src/domain/SnakeGame.cpp)
+target_include_directories(SnakeDomain PUBLIC src/domain)
+set_target_properties(SnakeDomain PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+
 add_library(SnakeBoostDI INTERFACE)
 target_include_directories(SnakeBoostDI SYSTEM INTERFACE third_party/boost-di/include)
 
@@ -56,6 +60,11 @@ set_target_properties(QtSnakeLabApp PROPERTIES
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 6.8.3 REQUIRED COMPONENTS Test)
+    add_executable(TestSnakeGame tests/cpp/TestSnakeGame.cpp)
+    target_link_libraries(TestSnakeGame PRIVATE SnakeDomain Qt6::Test)
+    add_test(NAME snake_game COMMAND TestSnakeGame)
+    set_tests_properties(snake_game PROPERTIES TIMEOUT 30)
+
     add_executable(QtSnakeLabIntegrationTests tests/cpp/TestFrameworkIntegration.cpp)
     target_link_libraries(QtSnakeLabIntegrationTests PRIVATE
         SnakeComposition SnakeBoostDI QtSnakeLabModuleplugin Qt6::Quick Qt6::Test)
