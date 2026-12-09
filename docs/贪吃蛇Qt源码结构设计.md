@@ -4,7 +4,7 @@
 
 本文维护目标文件、业务接口、通知、依赖和所有权；[Qt 实现方案](贪吃蛇Qt实现方案.md)维护接入步骤、行为与验收；[交互原型说明](贪吃蛇交互原型说明.md)保留原型事实和历史检查记录。
 
-**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心及测试，会话与后续接口仍为首版设计。
+**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心、会话、设置及测试。业务展示层接口仍为首版设计。
 
 FetchContent 默认固定 `v1.2.0`，对应提交 `5fe14bf76a459eaf0f14ae8c6944fa67806063d4`。当前项目仍处于设计阶段。
 
@@ -51,7 +51,7 @@ qt-snake-lab/
 
 ## 3. 业务文件
 
-阶段 3 已实现入口、AppBootstrapper、ApplicationInstanceProvider、Shell/Home VM 和两份对应 QML。阶段 4 已实现 `src/domain/` 下的值类型和 SnakeGame。表中其余文件为后续目标，配对 .h/.cpp 在同一行列出。
+阶段 3 已实现入口、AppBootstrapper、ApplicationInstanceProvider、Shell/Home VM 和两份对应 QML。阶段 4 已实现领域值类型、SnakeGame、会话、设置、Qt 计时和存储。表中其余文件为后续目标，配对 .h/.cpp 在同一行列出。
 
 ### 3.1 QML View 与主题
 
@@ -140,13 +140,13 @@ qt-snake-lab/
 
 核心无 QObject、QTimer 或 QML 依赖。测试用固定 RandomIndex 和仅测试使用的 `SnakeGameTestAccess` 构造尾格、身体碰撞和满格前一刻；访问器通过核心的 friend 声明访问私有状态，不成为产品 API。正常夹具满足食物不占蛇格、分数和长度一致等不变量；“增长时尾格仍参与碰撞”可单独检查碰撞判定范围，不能伪装成食物在尾格的合法游戏状态。
 
-### 4.3 会话服务与计时
+### 4.3 会话服务与计时（已实现）
 
 | 对象 | 目标关键契约 | 输入、输出与前置条件 |
 | --- | --- | --- |
 | `ITickSource` | QObject 抽象接口；`virtual void arm(int delayMs)=0`、`virtual void disarm()=0`、`virtual bool armed() const=0`；信号 `void timeout()` | arm 仅接受正间隔，替换旧安排；disarm 幂等；超时先清除 armed，再同步发一次信号；旧安排取消后不能补发 |
 | `QtTickSource` | `explicit QtTickSource(QObject *parent=nullptr)`；实现上述接口 | 持有单次、PreciseTimer 类型的 QTimer；同 GUI 线程直接连接 timeout，不使用排队连接或累计补步 |
-| `GameSessionService` | `GameSessionService(SettingsService &settings, ITickSource &clock, SnakeGame game = SnakeGame{}, QObject *parent=nullptr)` | 引用的服务寿命覆盖会话。会话按值持有唯一 SnakeGame，生产使用默认构造，测试可传入带固定回调的实例。初态 Ready，不自动开始 |
+| `GameSessionService` | `GameSessionService(SettingsService &settings, ITickSource &clock, SnakeGame game = SnakeGame{}, QObject *parent=nullptr)` | 引用的服务寿命覆盖会话。会话按值持有唯一 SnakeGame，生产使用默认构造，测试可传入带固定回调的实例。初态 Ready，构造时清空传入核心的棋盘 |
 | `GameSessionService` | `SessionState state() const`、`GameSnapshot snapshot() const`、`Difficulty difficulty() const`、`int intervalMs() const`、`EndReason endReason() const`、`PauseReason pauseReason() const` | Ready 的 difficulty 读取 SettingsService 的所选难度，其余读取本局固定难度；intervalMs 按该难度计算；Ready 快照为空，结束/暂停原因为 None |
 | `GameSessionService` | `bool start()`、`bool selectDifficulty(Difficulty difficulty)` | 仅 Ready；start 初始化并安排完整间隔；selectDifficulty 校验枚举并调用 SettingsService.setSelectedDifficulty，保存失败仍返回 true（请求已接受）；只有所选难度实际变化才发 sessionChanged，同档保存/重试不发 |
 | `GameSessionService` | `bool requestDirection(Direction direction)` | 仅 Running，返回核心是否接受；不重置计时，不在请求时更新已提交方向 |
@@ -154,17 +154,17 @@ qt-snake-lab/
 | `GameSessionService` | `bool restart()`、`bool returnHome()` | 仅 Paused/GameOver/Won；restart 清理并按所选难度进入新局；returnHome 清理并回 Ready；不结算放弃的局 |
 | `GameSessionService` | 信号 `void sessionChanged()` | 完整会话事实提交后同步发出；转向请求暂存但未提交时不发；调用 SettingsService.recordScore 前已提交终局并设置结算保护 |
 
-未接受命令返回 false，不改变状态、核心、存储或调度。会话内部超时处理不公开为命令，仅接收 ITickSource 信号；非 Running 时忽略。每局开始重置结算保护，终局调用一次 `SettingsService::recordScore()` 后无下一步调度。暂停/清理不提高最高分。
+未接受命令返回 false，不改变状态、核心、存储或调度。会话内部超时处理不公开为命令，仅接收 ITickSource 信号；非 Running 时忽略。每局开始重置结算保护，终局调用一次 `SettingsService::recordScore()` 后无下一步调度。暂停或清理不提高最高分。同步通知发出时，读取可观察到已提交状态。
 
 **学习重点**：QTimer 是基础设施，会话是用例，SnakeGame 是规则。同一条移动可以由真实计时或手动测试触发；测试无需等待 100～240 ms。取消保证由 ITickSource 契约提供，生产实现与测试替身都必须遵守。
 
-### 4.4 SettingsService、读写接口与精确通知
+### 4.4 SettingsService、读写接口与精确通知（已实现）
 
 | 类型或成员 | 签名与通知 | 参数、返回及前置条件 |
 | --- | --- | --- |
 | SettingsService | `explicit SettingsService(ISettingsStore &store, QObject *parent=nullptr)` | QObject 应用服务，借用长于自己的存储；构造时缓存为普通难度/零分，不自动读盘；不注册为 QML 服务 |
 | SettingsService | `void load()` | 组合根在会话/VM 构造前调用；首次读取所有字段、校验并完整提交记录后通知实际变化；不主动写盘，重复调用无操作 |
-| SettingsService | `SettingsRecord records() const`；`Difficulty selectedDifficulty() const`；`int highScore(Difficulty difficulty) const` | 返回完整记录副本/查询值，无可写引用；highScore 的参数必须为合法难度 |
+| SettingsService | `SettingsRecord records() const`；`Difficulty selectedDifficulty() const`；`int highScore(Difficulty difficulty) const` | 返回完整记录副本/查询值，无可写引用；非法难度的 highScore 返回 0 |
 | SettingsService | `bool setSelectedDifficulty(Difficulty difficulty)` | 仅初始化完成后调用；合法值先提交内存并尝试全量保存，即使同档也可保存；返回请求接受，不受写盘失败影响；无效枚举 false 且无副作用 |
 | SettingsService | `bool recordScore(Difficulty difficulty, int score)` | 仅初始化完成后调用；难度合法、分数0～3970且为10倍数；最高分取max，提高记录或有未保存数据时保存，否则不写盘；合法返回true，非法false无副作用 |
 | SettingsService | `void selectedDifficultyChanged()`；`void highScoreChanged(Difficulty difficulty)` | 难度实际改变发前者；某档最高分实际改变发后者；不提供聚合通知，重复选择/未提高成绩/纯保存重试不发数据变化信号 |
@@ -394,9 +394,9 @@ FakeWindowManager 不负责证明真实窗口/焦点；这部分通过真实框�
 | 测试文件 | 验证责任 |
 | --- | --- |
 | `tests/cpp/TestSnakeGame.cpp` | 已覆盖初始化与快照隔离、移动与转向、增长计分、墙/身体、尾格、食物、满格、终局与重置，以及随机回调失败后的状态一致性 |
-| `tests/cpp/TestGameSession.cpp` | 五状态、转向窗口、单次计时、暂停不推进、恢复完整间隔、重开/返回、结算一次 |
-| `tests/cpp/TestSettingsService.cpp` | 默认/非法数据、最高分 max、精确通知和难度过滤、完整缓存可读、保存失败内存保留与恢复 |
-| `tests/cpp/TestQSettingsStore.cpp` | 严格解码、四键读写/其他键保留、隔离路径、跨实例恢复与读写失败 |
+| `tests/cpp/TestGameSession.cpp` | 已覆盖五状态、转向窗口、暂停恢复、重开返回、结算一次和真实 QTimer 的取消、替换及单次触发 |
+| `tests/cpp/TestSettingsService.cpp` | 已覆盖默认及非法数据、分档最高分、精确通知、完整缓存、保存失败与重试 |
+| `tests/cpp/TestQSettingsStore.cpp` | 已覆盖严格解码、四键读写、其他键保留、隔离路径、跨实例恢复与读写失败 |
 | `tests/cpp/TestViewModelComposition.cpp` | 直接验证生产 Provider 绑定、Shell 与 Game 各自的构造注入、同一窗口/会话/设置服务、根对象无 parent、子对象接管与每次独占创建的新身份 |
 | `tests/cpp/TestNavigation.cpp` | 创建回调返回空或抛异常时留 Home 且可重试、重复开始、Game 空/Pause/Result 选择、Home VM 保留、返回后 Game 回收与再次创建；核对真实 void 请求和通知 |
 | `tests/cpp/TestGameConfirmation.cpp` | 先暂停、锁覆盖结果交付、接受/取消/nullopt/异常、重复请求、停用/销毁与旧代次结果隔离 |

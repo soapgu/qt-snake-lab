@@ -24,6 +24,22 @@ add_library(SnakeDomain STATIC src/domain/GameTypes.h src/domain/SnakeGame.h src
 target_include_directories(SnakeDomain PUBLIC src/domain)
 set_target_properties(SnakeDomain PROPERTIES AUTOMOC OFF AUTOUIC OFF)
 
+add_library(SnakeApplication STATIC
+    src/application/GameSessionTypes.h src/application/SettingsTypes.h
+    src/application/ITickSource.h src/application/ISettingsStore.h
+    src/application/GameSessionService.h src/application/GameSessionService.cpp
+    src/application/SettingsService.h src/application/SettingsService.cpp
+)
+target_include_directories(SnakeApplication PUBLIC src/application)
+target_link_libraries(SnakeApplication PUBLIC SnakeDomain Qt6::Core)
+
+add_library(SnakeInfrastructure STATIC
+    src/infrastructure/QtTickSource.h src/infrastructure/QtTickSource.cpp
+    src/infrastructure/QSettingsStore.h src/infrastructure/QSettingsStore.cpp
+)
+target_include_directories(SnakeInfrastructure PUBLIC src/infrastructure)
+target_link_libraries(SnakeInfrastructure PUBLIC SnakeApplication)
+
 add_library(SnakeBoostDI INTERFACE)
 target_include_directories(SnakeBoostDI SYSTEM INTERFACE third_party/boost-di/include)
 
@@ -64,6 +80,19 @@ if(BUILD_TESTING)
     target_link_libraries(TestSnakeGame PRIVATE SnakeDomain Qt6::Test)
     add_test(NAME snake_game COMMAND TestSnakeGame)
     set_tests_properties(snake_game PROPERTIES TIMEOUT 30)
+
+    add_executable(TestGameSession tests/cpp/TestGameSession.cpp)
+    target_link_libraries(TestGameSession PRIVATE SnakeInfrastructure Qt6::Test)
+    add_test(NAME game_session COMMAND TestGameSession)
+
+    add_executable(TestSettingsService tests/cpp/TestSettingsService.cpp)
+    target_link_libraries(TestSettingsService PRIVATE SnakeApplication Qt6::Test)
+    add_test(NAME settings_service COMMAND TestSettingsService)
+
+    add_executable(TestQSettingsStore tests/cpp/TestQSettingsStore.cpp)
+    target_link_libraries(TestQSettingsStore PRIVATE SnakeInfrastructure Qt6::Test)
+    add_test(NAME qsettings_store COMMAND TestQSettingsStore)
+    set_tests_properties(game_session settings_service qsettings_store PROPERTIES TIMEOUT 30)
 
     add_executable(QtSnakeLabIntegrationTests tests/cpp/TestFrameworkIntegration.cpp)
     target_link_libraries(QtSnakeLabIntegrationTests PRIVATE
