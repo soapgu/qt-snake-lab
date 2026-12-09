@@ -16,7 +16,7 @@ class GameSessionService : public QObject
 
 public:
     GameSessionService(SettingsService &settings, ITickSource &clock,
-                       SnakeGame game = SnakeGame{}, QObject *parent = nullptr);
+                       SnakeGame game = SnakeGame{});
     ~GameSessionService() override;
 
     SessionState state() const;

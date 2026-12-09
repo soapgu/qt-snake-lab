@@ -3,7 +3,6 @@
 #include "SettingsService.h"
 
 #include <QDebug>
-#include <array>
 #include <utility>
 
 namespace snake {
@@ -18,8 +17,8 @@ bool isPauseReason(PauseReason reason)
 } // namespace
 
 GameSessionService::GameSessionService(SettingsService &settings, ITickSource &clock,
-                                       SnakeGame game, QObject *parent)
-    : QObject(parent), m_settings(settings), m_clock(clock), m_game(std::move(game))
+                                       SnakeGame game)
+    : m_settings(settings), m_clock(clock), m_game(std::move(game))
 {
     m_game.clear();
     connect(&m_clock, &ITickSource::timeout, this, &GameSessionService::onTimeout,
@@ -48,8 +47,7 @@ Difficulty GameSessionService::difficulty() const
 
 int GameSessionService::intervalMs() const
 {
-    constexpr std::array<int, difficulties.size()> intervals{240, 160, 100};
-    return intervals[*difficultyIndex(difficulty())];
+    return difficultyIntervalMs(difficulty());
 }
 
 EndReason GameSessionService::endReason() const

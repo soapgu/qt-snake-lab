@@ -2,8 +2,8 @@
 
 namespace snake {
 
-QtTickSource::QtTickSource(QObject *parent)
-    : ITickSource(parent), m_timer(this)
+QtTickSource::QtTickSource()
+    : m_timer(this)
 {
     m_timer.setSingleShot(true);
     m_timer.setTimerType(Qt::PreciseTimer);

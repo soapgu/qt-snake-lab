@@ -4,7 +4,7 @@
 
 本文维护目标文件、业务接口、通知、依赖和所有权；[Qt 实现方案](贪吃蛇Qt实现方案.md)维护接入步骤、行为与验收；[交互原型说明](贪吃蛇交互原型说明.md)保留原型事实和历史检查记录。
 
-**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心、会话、设置及测试。业务展示层接口仍为首版设计。
+**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心、会话、设置及测试。阶段 5 已接入业务运行依赖和首页难度，Game 相关接口仍为首版设计。
 
 FetchContent 默认固定 `v1.2.0`，对应提交 `5fe14bf76a459eaf0f14ae8c6944fa67806063d4`。当前项目仍处于设计阶段。
 
@@ -51,7 +51,7 @@ qt-snake-lab/
 
 ## 3. 业务文件
 
-阶段 3 已实现入口、AppBootstrapper、ApplicationInstanceProvider、Shell/Home VM 和两份对应 QML。阶段 4 已实现领域值类型、SnakeGame、会话、设置、Qt 计时和存储。表中其余文件为后续目标，配对 .h/.cpp 在同一行列出。
+阶段 3 已实现入口、AppBootstrapper、ApplicationInstanceProvider、Shell/Home VM 和两份对应 QML。阶段 4 已实现领域值类型、SnakeGame、会话、设置、Qt 计时和存储。阶段 5 已接入 Difficulty VM 和 View。其余文件按后续阶段实施，配对 .h/.cpp 在同一行列出。
 
 ### 3.1 QML View 与主题
 
@@ -76,7 +76,7 @@ qt-snake-lab/
 | `src/app/main.cpp` | QGuiApplication、静态插件导入、应用身份、运行依赖的 RAII、AppBootstrapper.run |
 | `src/app/AppBootstrapper.h/.cpp` | 派生框架 BootstrapperBase，configure 添加搜索根、安装 Provider、显式登记根工厂，onStartup 显示 Shell |
 | `src/app/ApplicationInstanceProvider.h` | 装配私有头，定义注入器绑定、具体 Provider 与 IoC 别名，提供无捕获 Game 创建回调 |
-| `src/app/ViewModelInjectionTraits.h` | 八个业务 VM 外部 ctor_traits，排除 QObject parent，仅装配与相关测试使用 |
+| `src/app/ViewModelInjectionTraits.h` | 八个业务 VM 外部 ctor_traits，列出构造依赖，仅装配与相关测试使用 |
 
 ### 3.3 领域、应用与基础设施
 
@@ -145,8 +145,8 @@ qt-snake-lab/
 | 对象 | 目标关键契约 | 输入、输出与前置条件 |
 | --- | --- | --- |
 | `ITickSource` | QObject 抽象接口；`virtual void arm(int delayMs)=0`、`virtual void disarm()=0`、`virtual bool armed() const=0`；信号 `void timeout()` | arm 仅接受正间隔，替换旧安排；disarm 幂等；超时先清除 armed，再同步发一次信号；旧安排取消后不能补发 |
-| `QtTickSource` | `explicit QtTickSource(QObject *parent=nullptr)`；实现上述接口 | 持有单次、PreciseTimer 类型的 QTimer；同 GUI 线程直接连接 timeout，不使用排队连接或累计补步 |
-| `GameSessionService` | `GameSessionService(SettingsService &settings, ITickSource &clock, SnakeGame game = SnakeGame{}, QObject *parent=nullptr)` | 引用的服务寿命覆盖会话。会话按值持有唯一 SnakeGame，生产使用默认构造，测试可传入带固定回调的实例。初态 Ready，构造时清空传入核心的棋盘 |
+| `QtTickSource` | `QtTickSource()`；实现上述接口 | 持有单次、PreciseTimer 类型的 QTimer；同 GUI 线程直接连接 timeout，不使用排队连接或累计补步 |
+| `GameSessionService` | `GameSessionService(SettingsService &settings, ITickSource &clock, SnakeGame game = SnakeGame{})` | 引用的服务寿命覆盖会话。会话按值持有唯一 SnakeGame，生产使用默认构造，测试可传入带固定回调的实例。初态 Ready，构造时清空传入核心的棋盘 |
 | `GameSessionService` | `SessionState state() const`、`GameSnapshot snapshot() const`、`Difficulty difficulty() const`、`int intervalMs() const`、`EndReason endReason() const`、`PauseReason pauseReason() const` | Ready 的 difficulty 读取 SettingsService 的所选难度，其余读取本局固定难度；intervalMs 按该难度计算；Ready 快照为空，结束/暂停原因为 None |
 | `GameSessionService` | `bool start()`、`bool selectDifficulty(Difficulty difficulty)` | 仅 Ready；start 初始化并安排完整间隔；selectDifficulty 校验枚举并调用 SettingsService.setSelectedDifficulty，保存失败仍返回 true（请求已接受）；只有所选难度实际变化才发 sessionChanged，同档保存/重试不发 |
 | `GameSessionService` | `bool requestDirection(Direction direction)` | 仅 Running，返回核心是否接受；不重置计时，不在请求时更新已提交方向 |
@@ -162,7 +162,7 @@ qt-snake-lab/
 
 | 类型或成员 | 签名与通知 | 参数、返回及前置条件 |
 | --- | --- | --- |
-| SettingsService | `explicit SettingsService(ISettingsStore &store, QObject *parent=nullptr)` | QObject 应用服务，借用长于自己的存储；构造时缓存为普通难度/零分，不自动读盘；不注册为 QML 服务 |
+| SettingsService | `explicit SettingsService(ISettingsStore &store)` | QObject 应用服务，借用长于自己的存储；构造时缓存为普通难度/零分，不自动读盘；不注册为 QML 服务 |
 | SettingsService | `void load()` | 组合根在会话/VM 构造前调用；首次读取所有字段、校验并完整提交记录后通知实际变化；不主动写盘，重复调用无操作 |
 | SettingsService | `SettingsRecord records() const`；`Difficulty selectedDifficulty() const`；`int highScore(Difficulty difficulty) const` | 返回完整记录副本/查询值，无可写引用；非法难度的 highScore 返回 0 |
 | SettingsService | `bool setSelectedDifficulty(Difficulty difficulty)` | 仅初始化完成后调用；合法值先提交内存并尝试全量保存，即使同档也可保存；返回请求接受，不受写盘失败影响；无效枚举 false 且无副作用 |
@@ -200,7 +200,7 @@ GameStatus/Result 仍订阅 sessionChanged，在会话变化时同步本局信�
 
 Boost.Ext.DI v1.3.2 的 `include/boost/di.hpp` 和 Boost Software License 1.0 计划存放于 `third_party/boost-di/`。加入依赖时校验头文件 SHA-256 为 `1680ca33ffa04457edcea5c14346ad6e3138d8bb34d4fe074a59e13e34b54827`。`SnakeBoostDI` 仅供装配与相关测试私有使用。
 
-`makeApplicationProvider` 将一份 Boost.Ext.DI 注入器移入 Provider。外部 `ctor_traits` 显式列出八个 VM 的构造依赖，排除 `QObject* parent`。根工厂用 `IoC::Create<ShellViewModel>()`，首次仅构造 Shell/Home/Difficulty。Game 回调在同一绑定期创建 Game/Board/Status/Pause/Result，既有会话和设置服务由各 VM 按需直接接收。根与 Game 的创建使用同一个窗口服务绑定，VM 的独占构造与共享服务的作用域分别由返回类型和应用绑定决定。
+`makeApplicationProvider` 将一份 Boost.Ext.DI 注入器移入 Provider。外部 `ctor_traits` 显式列出八个 VM 的构造依赖。根工厂用 `IoC::Create<ShellViewModel>()`，首次仅构造 Shell/Home/Difficulty。Game 回调在同一绑定期创建 Game/Board/Status/Pause/Result，既有会话和设置服务由各 VM 按需直接接收。根与 Game 的创建使用同一个窗口服务绑定，VM 的独占构造与共享服务的作用域分别由返回类型和应用绑定决定。
 
 注入器绑定示意如下。创建回调使用临时值绑定，让注入器持有回调副本，避免引用局部回调变量。会话、设置服务由入口持有，按左值引用绑定。
 
@@ -222,9 +222,11 @@ Conductor 成员使用框架 addItem(unique_ptr&&) 接管。固定 QObject 子�
 
 | 类型 | 构造依赖与持有 | 公开展示接口 |
 | --- | --- | --- |
-| ShellViewModel | 框架 `Conductor<ScreenViewModel>::Collection::OneActive`；构造接收 unique_ptr<HomeViewModel>、CreateGameViewModel，另有可选 QObject parent | 继承 activeItem；bool canWindowDeactivated；当前 Game 用 QPointer 访问，无自建弹窗属性 |
-| HomeViewModel | 框架 ScreenViewModel；GameSessionService&、shared_ptr<IWindowManager>、unique_ptr<DifficultyViewModel>、可选 parent | difficulty（CONSTANT）；bool canStartGame；startGame()、startRequested() |
-| DifficultyViewModel | 框架 ViewModelBase；GameSessionService&、SettingsService&、shared_ptr<IWindowManager>、可选 parent | selectedDifficulty、selectedDifficultyName、selectedIntervalMs、easyBestScore/normalBestScore/hardBestScore/selectedBestScore、canSelectDifficulty；selectDifficulty(int) |
+| ShellViewModel | 框架 `Conductor<ScreenViewModel>::Collection::OneActive`；构造接收 unique_ptr<HomeViewModel>、CreateGameViewModel | 继承 activeItem；bool canWindowDeactivated；当前 Game 用 QPointer 访问，无自建弹窗属性 |
+| HomeViewModel | 框架 ScreenViewModel；GameSessionService&、shared_ptr<IWindowManager>、unique_ptr<DifficultyViewModel> | difficulty（CONSTANT）；bool canStartGame；startGame()、startRequested() |
+| DifficultyViewModel | 框架 ViewModelBase；GameSessionService&、SettingsService&、shared_ptr<IWindowManager> | selectedDifficulty、selectedDifficultyName、selectedIntervalMs、easyBestScore/normalBestScore/hardBestScore/selectedBestScore、canSelectDifficulty；selectDifficulty(int) |
+
+当前已实现首页持有 Difficulty、选择难度与显示成绩。以下开始游戏和导航接口随下一步实施。
 
 Home.canStartGame 要求 isActive、会话 Ready、窗口服务不忙；startGame 复核后只发意图。Home 激活/停用通过仅 C++ 的 `setInteractionEnabled(bool)` 更新 Difficulty 条件；Difficulty.canSelectDifficulty 同时检查 Ready 和窗口服务不忙，严格校验枚举后调用会话，保存失败仍显示内存选择。相关业务 canXxx 均有 NOTIFY，并订阅 busyChanged。
 
@@ -238,9 +240,9 @@ Game 返回用例成功后发 homeRequested，Shell 核对当前活动对象与�
 
 | 类型 | 构造依赖与持有 | 只读属性与操作 |
 | --- | --- | --- |
-| GameViewModel | 框架集合型 Conductor；GameSessionService&、shared_ptr<IWindowManager>、unique_ptr<BoardViewModel>、unique_ptr<GameStatusViewModel>、unique_ptr<PauseViewModel>、unique_ptr<ResultViewModel>、可选 parent | board/status（CONSTANT）；继承 activeItem 表示覆盖层；canPauseGame/canResumeGame/canTogglePauseGame/canRestartGame/canGoHome/canPauseForWindowInactive |
-| BoardViewModel | 框架 ViewModelBase；GameSessionService&、shared_ptr<IWindowManager>、可选 parent；持有 BoardCellModel | model（CONSTANT）、direction、description、canTurn；Q_INVOKABLE void turn(int) |
-| GameStatusViewModel | 框架 ViewModelBase；GameSessionService&、SettingsService&、可选 parent | score/bestScore/snakeLength/intervalMs、difficulty、difficultyName |
+| GameViewModel | 框架集合型 Conductor；GameSessionService&、shared_ptr<IWindowManager>、unique_ptr<BoardViewModel>、unique_ptr<GameStatusViewModel>、unique_ptr<PauseViewModel>、unique_ptr<ResultViewModel> | board/status（CONSTANT）；继承 activeItem 表示覆盖层；canPauseGame/canResumeGame/canTogglePauseGame/canRestartGame/canGoHome/canPauseForWindowInactive |
+| BoardViewModel | 框架 ViewModelBase；GameSessionService&、shared_ptr<IWindowManager>；持有 BoardCellModel | model（CONSTANT）、direction、description、canTurn；Q_INVOKABLE void turn(int) |
+| GameStatusViewModel | 框架 ViewModelBase；GameSessionService&、SettingsService& | score/bestScore/snakeLength/intervalMs、difficulty、difficultyName |
 
 Game 集合接管 Pause/Result，固定 QObject 子树接管 Board/Status，不另造 overlay Conductor 对象。覆盖 `QObject *determineNextItemToActivate(const QList<QObject*>&, int)` 返回 nullptr，让 Running/Ready 时 activateItem(nullptr) 清空选择；Paused 选择 Pause，GameOver/Won 选择 Result。切换普通停用旧覆盖层并保留两个 VM，不 closeItem 暂停或结算项。生命周期重写调用框架集合基类传播激活/停用，不能只切换指针遗漏生命周期。
 
@@ -262,8 +264,8 @@ Board 订阅 sessionChanged，提交模型投影、已提交 direction 及中文
 
 | 业务类型 | 依赖与只读属性 | 操作与父协作 |
 | --- | --- | --- |
-| PauseViewModel : ScreenViewModel | GameSessionService&、可选 parent；pauseReason、pauseText；canResumeGame/canRestartGame/canGoHome | resumeGame/restartGame/goHome 发 resumeRequested/restartRequested/homeRequested，不直接调用会话修改或同级 VM |
-| ResultViewModel : ScreenViewModel | GameSessionService&、SettingsService&、可选 parent；won、endReason、resultText、score/bestScore；canRestartGame/canGoHome | restartGame/goHome 发 restartRequested/homeRequested；只在终局且难度匹配时更新最高分 |
+| PauseViewModel : ScreenViewModel | GameSessionService&；pauseReason、pauseText；canResumeGame/canRestartGame/canGoHome | resumeGame/restartGame/goHome 发 resumeRequested/restartRequested/homeRequested，不直接调用会话修改或同级 VM |
+| ResultViewModel : ScreenViewModel | GameSessionService&、SettingsService&；won、endReason、resultText、score/bestScore；canRestartGame/canGoHome | restartGame/goHome 发 restartRequested/homeRequested；只在终局且难度匹配时更新最高分 |
 | 父可用条件 | Pause 的 setOperationAvailability(bool canResume,bool canRestart,bool canHome)，Result 的双 bool 版本，仅 C++ | 子项还须 isActive；Game 更新可用状态，实际变化才发 NOTIFY；数据仍读取共享会话/设置 |
 
 所有 QML 操作为显式 Q_INVOKABLE void。确认文案使用框架 ConfirmationRequest，不增加游戏操作枚举到确认 VM。Game 内部保存待执行操作、interactionPending、请求代次和 QPointer<ConfirmActionViewModel>；确认对象不注册到 Game 集合，不挂到业务父树。
@@ -283,7 +285,7 @@ Board 订阅 sessionChanged，提交模型投影、已提交 direction 及中文
 
 | 成员 | 目标契约 | 数据与通知 |
 | --- | --- | --- |
-| 构造及属性 | explicit BoardCellModel(QObject *parent=nullptr)；rows/columns（int，CONSTANT）均20 | 初始400格Empty，QML不可创建；BoardViewModel用QObject父关系持有 |
+| 构造及属性 | BoardCellModel()；rows/columns（int，CONSTANT）均20 | 初始400格Empty，QML不可创建；BoardViewModel用QObject父关系持有 |
 | 模型方法 | int rowCount(const QModelIndex &parent={}) const；QVariant data(const QModelIndex&,int role) const；QHash<int,QByteArray> roleNames() const，均override | 无父返回400，有父返回0；非法索引、非零列或未知角色返回无效QVariant |
 | 角色 | RowRole=Qt::UserRole+1、ColumnRole、CellTypeRole；row/column/cellType | row=index/20，column=index%20，cellType为Empty/Head/Body/Food对应整数 |
 | 投影 | void applySnapshot(const GameSnapshot&) | 从合法快照生成投影；空蛇清空，不改变宽高或行数，不参与规则 |
@@ -401,7 +403,7 @@ FakeWindowManager 不负责证明真实窗口/焦点；这部分通过真实框�
 | `tests/cpp/TestNavigation.cpp` | 创建回调返回空或抛异常时留 Home 且可重试、重复开始、Game 空/Pause/Result 选择、Home VM 保留、返回后 Game 回收与再次创建；核对真实 void 请求和通知 |
 | `tests/cpp/TestGameConfirmation.cpp` | 先暂停、锁覆盖结果交付、接受/取消/nullopt/异常、重复请求、停用/销毁与旧代次结果隔离 |
 | `tests/cpp/TestPresentation.cpp` | 属性/条件通知、方向校验、Pause/Result 意图、按终局难度更新成绩、BoardCellModel 数据与通知 |
-| `tests/cpp/TestFrameworkIntegration.cpp` | 阶段 3 已覆盖生产 Bootstrapper 与 Provider、静态资源、typed Shell/Home 注入和激活、共享窗口服务、View 先于 VM 释放及退出/失败后解绑 IoC。Game 按需创建随业务装配补充。 |
+| `tests/cpp/TestFrameworkIntegration.cpp` | 阶段 3 已覆盖生产 Bootstrapper 与 Provider、静态资源、typed Shell/Home/Difficulty 注入、共享窗口服务、View 先于 VM 释放及退出或失败后解绑 IoC，并验证三档难度切换和重启恢复。Game 按需创建随开局与导航补充。 |
 | `tests/qml/tst_game_flow.qml` | 实际首页/游戏/覆盖层、按钮与 enabled、键盘传播/重复过滤、暂停/结算/确认后焦点及旧页面无悬挂绑定 |
 
 只测试业务对框架的使用，不新增项目内通用生命周期、动作绑定、视图注册器或弹窗服务的单元测试。模型使用 QAbstractItemModelTester 和 QSignalSpy；会话/VM 使用真实 SettingsService 与隔离存储。Qt Quick 集成测试通过会话/手动时钟推进终局，不直写 VM 伪造业务结果。

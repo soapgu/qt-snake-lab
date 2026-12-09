@@ -8,7 +8,7 @@
 
 **2026-11-24 设计修订。** FetchContent 固定到 Caliburn.Micro.Qt `v1.2.0`。框架负责 Provider 的绑定、窗口服务解析与退出解绑，应用使用 Boost.Ext.DI v1.3.2 绑定业务依赖。Shell 和按需创建的 Game 共用同一个 Provider，确认继续使用框架内置独立模态窗口。
 
-「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。「规则核心」已实现纯 C++ 领域库及规则测试。「会话与设置」已实现状态机、单次计时、设置服务、持久化与测试。后续章节继续描述首版目标，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
+「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。「规则核心」已实现纯 C++ 领域库及规则测试。「会话与设置」已实现状态机、单次计时、设置服务、持久化与测试。「业务装配与首页难度」已接入入口、Provider 和首页。后续章节继续描述首版目标，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
 
 ## 2. 框架接入与应用边界
 
@@ -91,7 +91,7 @@ Game 确认请求 → 同一个框架 IWindowManager → 内置独立模态确�
 GameSessionService → SnakeGame + ITickSource + SettingsService → ISettingsStore
 ```
 
-八个业务 VM 为 Shell/Home/Difficulty/Game/Board/GameStatus/Pause/Result。Shell 和 Game 继承 `Conductor<ScreenViewModel>::Collection::OneActive`；模板与 moc/QML 工具的适配按框架示例使用非模板实际元对象基类，不自建替代基类。
+八个业务 VM 为 Shell/Home/Difficulty/Game/Board/GameStatus/Pause/Result。Shell 和 Game 继承 `Conductor<ScreenViewModel>::Collection::OneActive`；Shell 的 QML 直接绑定继承的 activeItem，并在该行抑制模板继承造成的 qmllint 属性误报。
 
 Shell 只管理 Home/Game，Game 的集合只管理 Pause/Result；Board/Status 为其固定 QObject 子对象。Game 重写 `determineNextItemToActivate(const QList<QObject*>&, int)` 并返回 nullptr，让 `activateItem(nullptr)` 真正清空覆盖层；不能套用集合默认“空项选择相邻成员”的行为。Running/Ready 选择空，Paused 选择 Pause，GameOver/Won 选择 Result。页面与覆盖层选择由 C++ 完成，QML 不根据会话枚举导航。
 
@@ -116,7 +116,7 @@ return registerRootFactory<ShellViewModel>([](std::shared_ptr<IWindowManager>) {
 
 应用的 `InstanceProvider<Injector>` 移入唯一的 Boost.Ext.DI 注入器。其绑定借用入口的 GameSessionService 与 SettingsService，并保存一个显式构造的 `std::shared_ptr<IWindowManager>`（实际对象为无 QObject 父对象、在 GUI 线程创建的框架 WindowManager）。Bootstrapper 从 Provider 取得该对象，Home/Difficulty/Game/Board 通过构造注入取得同一对象。会话、设置和窗口服务按应用运行共享，八个业务 VM 均以 `unique_ptr` 构造并转交所有权。
 
-Shell 通过构造函数接收 `CreateGameViewModel`（`std::function<std::unique_ptr<GameViewModel>()>`）。生产绑定是装配层的无捕获回调，每次进入新建的游戏页面时调用 `IoC::Create<GameViewModel>()`，递归构造 Board/Status/Pause/Result。回调不持有 Provider、注入器或 Shell，VM 通过显式依赖完成业务与测试替换。Boost.Ext.DI v1.3.2 单头文件与许可证由应用维护，`SnakeBoostDI` 只供装配层与相关测试使用。外部 `ctor_traits` 排除 QObject parent。
+Shell 通过构造函数接收 `CreateGameViewModel`（`std::function<std::unique_ptr<GameViewModel>()>`）。生产绑定是装配层的无捕获回调，每次进入新建的游戏页面时调用 `IoC::Create<GameViewModel>()`，递归构造 Board/Status/Pause/Result。回调不持有 Provider、注入器或 Shell，VM 通过显式依赖完成业务与测试替换。Boost.Ext.DI v1.3.2 单头文件与许可证由应用维护，`SnakeBoostDI` 只供装配层与相关测试使用。外部 `ctor_traits` 声明实际的构造依赖。
 
 ### 3.3 开始、返回与释放
 
@@ -254,7 +254,7 @@ ViewHost 提供 FocusScope 和加载，不自动驱动 VM 生命周期，也没�
 | 工程与框架接入（已实现） | CMake、固定框架版本、业务静态模块、AppBootstrapper、Provider、最小 Shell/Home、预设和基础 CI | 框架示例/测试关闭，核对静态插件、资源、窗口服务身份、typed 注入、根启动、View/VM 回收与 IoC 解绑 |
 | 规则核心（已实现） | 值类型、SnakeGame、固定随机输入及测试 | 初始化、转向限制、增长、碰撞、尾格、食物、满格与终局重复推进；规则库不链接 Qt |
 | 会话与设置（已实现） | 单次计时、SettingsService、QSettingsStore、会话与替身 | 五状态、取消调度、暂停恢复、结算一次、精确通知、严格解码和保存失败恢复；测试隔离用户设置 |
-| 业务装配与首页难度 | 在入口创建并加载设置服务，装配计时源、会话和 Provider。接入现有 Shell/Home 与新增的 Difficulty VM、View。 | 启动只装配 Shell、Home 和 Difficulty。首页能切换三档难度、显示对应最高分，重启后恢复所选难度。框架与业务使用同一窗口服务。 |
+| 业务装配与首页难度（已实现） | 在入口创建并加载设置服务，装配计时源、会话和 Provider。接入现有 Shell/Home 与新增的 Difficulty VM、View。 | 启动只装配 Shell、Home 和 Difficulty。首页能切换三档难度、显示对应最高分，重启后恢复所选难度。框架与业务使用同一窗口服务。 |
 | 开局与页面导航 | 增加 Home 开始意图、Shell 的 Game 创建回调，以及最小 Game VM/View。先创建并接管 Game，再启动会话，成功后显示游戏页。 | 开始时才创建 Game。创建、接管或开局失败时保留首页和 `Ready` 状态，可再次开始。通过集成测试验证基本返回、旧页面回收以及再次开始创建新实例。 |
 | 棋盘、局内状态与方向输入 | 接入 Board、GameStatus 和 `BoardCellModel`，显示蛇、食物、本局分数与最高分，接通方向键和 WASD。 | 400 格模型随真实会话更新，覆盖移动、吃食物、计分和模型变化通知。方向输入遵循现有转向限制。 |
 | 暂停与结算覆盖层 | 接入 Pause、Result，由 Game 根据会话状态选择覆盖层。接通暂停、继续与终局后的再玩和返回。 | 运行时覆盖层为空，暂停和终局各显示对应 View。暂停、继续和再玩保留同一 Game，终局返回首页后再次开始创建新 Game。 |
@@ -285,7 +285,13 @@ macOS 与通用 Linux 的 GitHub Actions 工作流已定义，远端运行结果
 
 2026-12-07 在 macOS 27.2.1 arm64、Qt 6.8.3 下通过 `debug` 构建、`all_qmllint` 和全部 6 项 CTest。新增会话、设置服务和 QSettings 存储测试。会话测试使用手动计时验证五种状态和取消行为，并从初始棋盘推进到 3970 分胜利，核对终局只结算一次。真实 QTimer 测试覆盖取消、替换和单次触发。设置测试使用内存替身与临时 INI 文件，覆盖保存失败重试、严格解码、精确通知和跨实例恢复。
 
-应用入口、ViewModel 和 QML 的会话装配留到下一阶段。本轮远端 CI 结果待验证。
+该阶段验证了会话与设置库，远端 CI 结果待验证。
+
+### 业务装配与首页难度验收记录
+
+在 macOS arm64、Qt 6.8.3 上通过 Debug 构建、`all_qmllint` 和全部 6 项 CTest。首页集成测试在离屏和 Cocoa 下通过。测试通过键盘切换三档难度并核对对应最高分、共享窗口服务、Difficulty View 的 typed 注入和对象释放。测试关闭后使用同一份临时 INI 启动新进程，核对选中难度和成绩恢复。
+
+开局与页面导航为下一步。本轮远端 CI 结果待验证。
 
 ## 7. 本次文档依据与后续核对
 

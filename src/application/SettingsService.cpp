@@ -13,8 +13,8 @@ bool isValidScore(int score)
 
 } // namespace
 
-SettingsService::SettingsService(ISettingsStore &store, QObject *parent)
-    : QObject(parent), m_store(store)
+SettingsService::SettingsService(ISettingsStore &store)
+    : m_store(store)
 {
 }
 

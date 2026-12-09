@@ -1,4 +1,9 @@
 #include "AppBootstrapper.h"
+#include "DifficultyViewModel.h"
+#include "GameSessionService.h"
+#include "QSettingsStore.h"
+#include "QtTickSource.h"
+#include "SettingsService.h"
 // moc 只处理测试槽，无需解析 Boost.Ext.DI 模板。
 #ifndef Q_MOC_RUN
 #include "ApplicationInstanceProvider.h"
@@ -7,6 +12,8 @@
 #include <CaliburnMicroQt/ViewLocator.h>
 #include <QGuiApplication>
 #include <QPointer>
+#include <QProcess>
+#include <QTemporaryDir>
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
 #include <QQuickItem>
@@ -34,6 +41,9 @@ class StartupTests final : public QObject
     Q_OBJECT
 
 public:
+    snake::GameSessionService *session = nullptr;
+    bool restoredHome = false;
+    QPointer<snake::DifficultyViewModel> difficulty;
     QPointer<QQuickWindow> window;
     QPointer<QQuickItem> homeView;
     QPointer<snake::ShellViewModel> shell;
@@ -83,6 +93,49 @@ private slots:
         QVERIFY(title);
         QCOMPARE(title->property("text").toString(), QStringLiteral("贪吃蛇"));
 
+        difficulty = home->difficulty();
+        QVERIFY(difficulty);
+        QCOMPARE(difficulty->parent(), home.data());
+        QCOMPARE(QQmlEngine::objectOwnership(difficulty), QQmlEngine::CppOwnership);
+        QCOMPARE(ViewLocator::viewUrl(difficulty),
+                 QUrl(QStringLiteral("qrc:/qt/qml/QtSnakeLab/views/DifficultyView.qml")));
+        auto *difficultyHost = homeView->findChild<QQuickItem *>(QStringLiteral("difficultyHost"));
+        QVERIFY(difficultyHost);
+        QTRY_VERIFY(difficultyHost->property("item").value<QQuickItem *>());
+        auto *difficultyView = difficultyHost->property("item").value<QQuickItem *>();
+        QCOMPARE(difficultyView->property("viewModel").value<snake::DifficultyViewModel *>(), difficulty.data());
+        QCOMPARE(difficultyHost->property("errorString").toString(), QString());
+
+        auto *selector = difficultyView->findChild<QQuickItem *>(QStringLiteral("difficultySelect"));
+        auto *score = difficultyView->findChild<QQuickItem *>(QStringLiteral("difficultyBestScore"));
+        auto *interval = difficultyView->findChild<QQuickItem *>(QStringLiteral("difficultyInterval"));
+        QVERIFY(selector && score && interval);
+        QVERIFY(selector->isEnabled());
+        QCOMPARE(difficulty->easyBestScore(), 20);
+        QCOMPARE(difficulty->normalBestScore(), 40);
+        QCOMPARE(difficulty->hardBestScore(), 80);
+        if (restoredHome) {
+            QCOMPARE(selector->property("currentIndex").toInt(), 0);
+            QCOMPARE(score->property("text").toString(), QStringLiteral("最高分 20"));
+            QCOMPARE(session->difficulty(), snake::Difficulty::Easy);
+        } else {
+            QCOMPARE(selector->property("currentIndex").toInt(), 2);
+            QCOMPARE(score->property("text").toString(), QStringLiteral("最高分 80"));
+            difficulty->selectDifficulty(-1);
+            difficulty->selectDifficulty(3);
+            QCOMPARE(session->difficulty(), snake::Difficulty::Hard);
+            selector->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Up);
+            QTRY_COMPARE(selector->property("currentIndex").toInt(), 1);
+            QCOMPARE(score->property("text").toString(), QStringLiteral("最高分 40"));
+            QTest::keyClick(window, Qt::Key_Up);
+            QTRY_COMPARE(selector->property("currentIndex").toInt(), 0);
+            QCOMPARE(score->property("text").toString(), QStringLiteral("最高分 20"));
+            QCOMPARE(interval->property("text").toString(), QStringLiteral("每步 240 毫秒"));
+            QCOMPARE(session->difficulty(), snake::Difficulty::Easy);
+            QCOMPARE(session->state(), snake::SessionState::Ready);
+        }
+
         const bool offscreen = QGuiApplication::platformName() == QStringLiteral("offscreen");
         if (offscreen) {
             QCOMPARE(window->size(), QSize(1280, 800));
@@ -119,9 +172,12 @@ private slots:
 class TestBootstrapper final : public snake::AppBootstrapper
 {
 public:
-    TestBootstrapper(QGuiApplication &app, bool missingRootView)
-        : AppBootstrapper(app), m_missingRootView(missingRootView)
+    TestBootstrapper(QGuiApplication &app, snake::GameSessionService &session,
+                     snake::SettingsService &settings, bool missingRootView, bool restoredHome)
+        : AppBootstrapper(app, session, settings), m_missingRootView(missingRootView)
     {
+        tests.session = &session;
+        tests.restoredHome = restoredHome;
     }
 
     StartupTests tests;
@@ -164,7 +220,22 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     const bool missingRootView = app.arguments().contains(QStringLiteral("--missing-root-view"));
-    TestBootstrapper bootstrapper(app, missingRootView);
+    const auto arguments = app.arguments();
+    const bool restoredHome = arguments.size() == 3 && arguments[1] == QStringLiteral("--restored-home");
+    QTemporaryDir directory;
+    if (!directory.isValid())
+        return 1;
+    const QString path = restoredHome ? arguments[2] : directory.filePath(QStringLiteral("settings.ini"));
+    snake::QSettingsStore store(path);
+    if (!restoredHome && !missingRootView
+        && !store.save({snake::Difficulty::Hard, {20, 40, 80}})) {
+        return 1;
+    }
+    snake::SettingsService settings(store);
+    settings.load();
+    snake::QtTickSource clock;
+    snake::GameSessionService session(settings, clock);
+    TestBootstrapper bootstrapper(app, session, settings, missingRootView, restoredHome);
     QTimer::singleShot(15000, &app, [] { QCoreApplication::exit(2); });
     const int result = bootstrapper.run();
 
@@ -182,13 +253,24 @@ int main(int argc, char *argv[])
         return result;
 
     const auto &tests = bootstrapper.tests;
-    if (!tests.window && !tests.homeView && !tests.shell && !tests.home
-            && tests.shellViewReleasedBeforeModel && tests.homeViewReleasedBeforeModel
-            && tests.windowService.expired() && iocUnbound()) {
-        return 0;
+    if (tests.window || tests.homeView || tests.shell || tests.home || tests.difficulty
+            || !tests.shellViewReleasedBeforeModel || !tests.homeViewReleasedBeforeModel
+            || !tests.windowService.expired() || !iocUnbound()) {
+        qCritical("关闭后 View 和 VM 的释放顺序、窗口服务寿命或 IoC 解绑不符合预期");
+        return 1;
     }
-    qCritical("关闭后 View 和 VM 的释放顺序、窗口服务寿命或 IoC 解绑不符合预期");
-    return 1;
+    if (restoredHome)
+        return 0;
+
+    QProcess restart;
+    restart.setProcessChannelMode(QProcess::ForwardedChannels);
+    restart.start(app.applicationFilePath(), {QStringLiteral("--restored-home"), path});
+    if (!restart.waitForStarted(3000) || !restart.waitForFinished(10000)
+        || restart.exitStatus() != QProcess::NormalExit) {
+        qCritical("无法通过新进程验证首页设置恢复");
+        return 1;
+    }
+    return restart.exitCode();
 }
 
 #include "TestFrameworkIntegration.moc"

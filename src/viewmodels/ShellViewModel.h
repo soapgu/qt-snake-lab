@@ -13,7 +13,7 @@ class ShellViewModel final : public Conductor<ScreenViewModel>::Collection::OneA
     QML_UNCREATABLE("由应用装配层创建")
 
 public:
-    explicit ShellViewModel(std::unique_ptr<HomeViewModel> home, QObject *parent = nullptr);
+    explicit ShellViewModel(std::unique_ptr<HomeViewModel> home);
 
     Q_INVOKABLE void closeWindow() { tryClose(); }
 };

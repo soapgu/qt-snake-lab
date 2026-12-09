@@ -45,6 +45,7 @@ target_include_directories(SnakeBoostDI SYSTEM INTERFACE third_party/boost-di/in
 
 set_source_files_properties(qml/views/ShellView.qml PROPERTIES QT_RESOURCE_ALIAS views/ShellView.qml)
 set_source_files_properties(qml/views/HomeView.qml PROPERTIES QT_RESOURCE_ALIAS views/HomeView.qml)
+set_source_files_properties(qml/views/DifficultyView.qml PROPERTIES QT_RESOURCE_ALIAS views/DifficultyView.qml)
 qt_add_qml_module(QtSnakeLabModule
     STATIC
     URI QtSnakeLab
@@ -55,10 +56,11 @@ qt_add_qml_module(QtSnakeLabModule
     SOURCES
         src/viewmodels/HomeViewModel.h src/viewmodels/HomeViewModel.cpp
         src/viewmodels/ShellViewModel.h src/viewmodels/ShellViewModel.cpp
-    QML_FILES qml/views/ShellView.qml qml/views/HomeView.qml
+        src/viewmodels/DifficultyViewModel.h src/viewmodels/DifficultyViewModel.cpp
+    QML_FILES qml/views/ShellView.qml qml/views/HomeView.qml qml/views/DifficultyView.qml
 )
 target_include_directories(QtSnakeLabModule PUBLIC src/viewmodels)
-target_link_libraries(QtSnakeLabModule PUBLIC Caliburn::MicroQt PRIVATE Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(QtSnakeLabModule PUBLIC Caliburn::MicroQt SnakeApplication PRIVATE Qt6::Quick Qt6::QuickControls2)
 
 add_library(SnakeComposition STATIC src/app/AppBootstrapper.cpp src/app/AppBootstrapper.h
     src/app/ApplicationInstanceProvider.h)
@@ -66,7 +68,7 @@ target_include_directories(SnakeComposition PUBLIC src/app)
 target_link_libraries(SnakeComposition PUBLIC QtSnakeLabModule PRIVATE SnakeBoostDI Qt6::QuickControls2)
 
 add_executable(QtSnakeLabApp MACOSX_BUNDLE src/app/main.cpp)
-target_link_libraries(QtSnakeLabApp PRIVATE SnakeComposition QtSnakeLabModuleplugin)
+target_link_libraries(QtSnakeLabApp PRIVATE SnakeComposition SnakeInfrastructure QtSnakeLabModuleplugin)
 set_target_properties(QtSnakeLabApp PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     MACOSX_BUNDLE_GUI_IDENTIFIER "com.soapgu.qtsnakelab"
@@ -96,7 +98,7 @@ if(BUILD_TESTING)
 
     add_executable(QtSnakeLabIntegrationTests tests/cpp/TestFrameworkIntegration.cpp)
     target_link_libraries(QtSnakeLabIntegrationTests PRIVATE
-        SnakeComposition SnakeBoostDI QtSnakeLabModuleplugin Qt6::Quick Qt6::Test)
+        SnakeComposition SnakeInfrastructure SnakeBoostDI QtSnakeLabModuleplugin Qt6::Quick Qt6::Test)
     add_test(NAME framework_startup COMMAND QtSnakeLabIntegrationTests)
     add_test(NAME framework_startup_failure COMMAND QtSnakeLabIntegrationTests --missing-root-view)
     set_tests_properties(framework_startup framework_startup_failure PROPERTIES

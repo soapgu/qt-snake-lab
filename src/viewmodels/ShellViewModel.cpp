@@ -5,8 +5,7 @@
 
 namespace snake {
 
-ShellViewModel::ShellViewModel(std::unique_ptr<HomeViewModel> home, QObject *parent)
-    : Conductor<ScreenViewModel>::Collection::OneActive(parent)
+ShellViewModel::ShellViewModel(std::unique_ptr<HomeViewModel> home)
 {
     auto *homeItem = home.get();
     if (!addItem(std::move(home)))

@@ -9,7 +9,7 @@ namespace snake {
 class QtTickSource final : public ITickSource
 {
 public:
-    explicit QtTickSource(QObject *parent = nullptr);
+    QtTickSource();
 
     void arm(int delayMs) override;
     void disarm() override;

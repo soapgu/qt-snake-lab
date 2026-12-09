@@ -14,7 +14,7 @@ class SettingsService : public QObject
     Q_OBJECT
 
 public:
-    explicit SettingsService(ISettingsStore &store, QObject *parent = nullptr);
+    explicit SettingsService(ISettingsStore &store);
 
     void load();
     SettingsRecord records() const;
