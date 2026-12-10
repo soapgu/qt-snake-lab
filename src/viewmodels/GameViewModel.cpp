@@ -1,4 +1,5 @@
 #include "GameViewModel.h"
+#include "ApplicationInstanceProvider.h"
 #include "GameSessionService.h"
 #include "ShellViewModel.h"
 
@@ -10,8 +11,7 @@ namespace snake {
 
 GameViewModel::GameViewModel(GameSessionService &session, std::shared_ptr<IWindowManager> windows,
                              std::unique_ptr<BoardViewModel> board, std::unique_ptr<GameStatusViewModel> status)
-    : m_session(session), m_windows(std::move(windows)), m_board(board.get()), m_status(status.get()),
-      m_state(session.state())
+    : m_session(session), m_windows(std::move(windows)), m_board(board.get()), m_status(status.get())
 {
     if (!m_windows || !m_board || !m_status || m_board->parent() || m_status->parent()
         || m_board->thread() != thread() || m_status->thread() != thread())
@@ -22,15 +22,25 @@ GameViewModel::GameViewModel(GameSessionService &session, std::shared_ptr<IWindo
     m_status->setParent(this);
     status.release();
 
-    connect(&m_session, &GameSessionService::sessionChanged, this, [this] {
-        if (setAndNotify(m_state, m_session.state(), &GameViewModel::statusTextChanged))
-            emit canGoHomeChanged();
+    connect(&m_session, &GameSessionService::paused, this, [this] {
+        if (isActive())
+            activateItem(IoC::Create<PauseViewModel>());
+    });
+    connect(&m_session, &GameSessionService::finished, this, [this] {
+        if (isActive())
+            activateItem(IoC::Create<ResultViewModel>());
+    });
+    connect(&m_session, &GameSessionService::stateChanged, this, [this] {
+        const auto state = m_session.state();
+        if (activeItem() && (state == SessionState::Running || state == SessionState::Ready))
+            activateItem(nullptr);
+        emit operationsChanged();
     });
     connect(this, &ScreenViewModel::isActiveChanged, this, [this] {
         m_board->setInteractionEnabled(isActive());
-        emit canGoHomeChanged();
+        emit operationsChanged();
     });
-    connect(m_windows.get(), &IWindowManager::busyChanged, this, &GameViewModel::canGoHomeChanged);
+    connect(m_windows.get(), &IWindowManager::busyChanged, this, &GameViewModel::operationsChanged);
 }
 
 bool GameViewModel::beginSession()
@@ -38,27 +48,48 @@ bool GameViewModel::beginSession()
     return isInitialized() && !m_windows->busy() && m_session.start();
 }
 
-QString GameViewModel::statusText() const
+bool GameViewModel::canInteract() const
 {
-    switch (m_state) {
-    case SessionState::Ready: return tr("准备开始");
-    case SessionState::Running: return tr("游戏进行中");
-    case SessionState::Paused: return tr("游戏已暂停");
-    case SessionState::GameOver: return tr("本局结束");
-    case SessionState::Won: return tr("胜利");
-    }
-    return {};
+    return isActive() && !m_windows->busy();
 }
 
-bool GameViewModel::canGoHome() const
+bool GameViewModel::canPauseGame() const
 {
-    return isActive() && !m_windows->busy()
-        && (m_state == SessionState::GameOver || m_state == SessionState::Won);
+    return canInteract() && m_session.state() == SessionState::Running;
+}
+
+bool GameViewModel::canResumeGame() const
+{
+    return canInteract() && m_session.state() == SessionState::Paused;
+}
+
+bool GameViewModel::canLeaveFinishedGame() const
+{
+    const auto state = m_session.state();
+    return canInteract() && (state == SessionState::GameOver || state == SessionState::Won);
+}
+
+void GameViewModel::pauseGame()
+{
+    if (canPauseGame())
+        m_session.pause(PauseReason::User);
+}
+
+void GameViewModel::resumeGame()
+{
+    if (canResumeGame())
+        m_session.resume();
+}
+
+void GameViewModel::restartGame()
+{
+    if (canLeaveFinishedGame())
+        m_session.restart();
 }
 
 void GameViewModel::goHome()
 {
-    if (!canGoHome())
+    if (!canLeaveFinishedGame())
         return;
 
     auto *shell = qobject_cast<ShellViewModel *>(parentViewModel());

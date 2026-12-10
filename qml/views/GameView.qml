@@ -16,13 +16,27 @@ Item {
         height - 2 * inset
     ) / viewModel.board.model.columns) * viewModel.board.model.columns)
 
-    readonly property bool boardCanFocus: boardHost.item !== null
-                                          && root.Window.window !== null && root.Window.window.active
-                                          && root.viewModel.board.canTurn
+    readonly property Item focusTarget: root.Window.window && root.Window.window.active
+                                        ? (overlayHost.item || (root.viewModel.board.canTurn ? boardHost.item : null))
+                                        : null
 
-    onBoardCanFocusChanged: {
-        if (boardCanFocus)
-            boardHost.item.forceActiveFocus()
+    onFocusTargetChanged: {
+        if (focusTarget)
+            focusTarget.forceActiveFocus()
+    }
+
+    Keys.priority: Keys.AfterItem
+    Keys.onPressed: event => {
+        if (event.accepted || event.isAutoRepeat || event.modifiers !== Qt.NoModifier)
+            return
+
+        if ((event.key === Qt.Key_Space || event.key === Qt.Key_Escape) && root.viewModel.canPauseGame) {
+            root.viewModel.pauseGame()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Space && root.viewModel.canResumeGame) {
+            root.viewModel.resumeGame()
+            event.accepted = true
+        }
     }
 
     Flickable {
@@ -39,13 +53,25 @@ Item {
             columnSpacing: root.inset
             rowSpacing: root.inset
 
-            ViewHost {
-                id: boardHost
-                objectName: "boardHost"
-                focus: true
+            Item {
                 Layout.preferredWidth: root.boardSize
                 Layout.preferredHeight: root.boardSize
-                model: root.viewModel.board
+
+                ViewHost {
+                    id: boardHost
+                    objectName: "boardHost"
+                    anchors.fill: parent
+                    focus: true
+                    model: root.viewModel.board
+                }
+
+                ViewHost {
+                    id: overlayHost
+                    objectName: "overlayHost"
+                    anchors.fill: parent
+                    visible: item !== null
+                    model: root.viewModel.activeItem
+                }
             }
 
             ColumnLayout {
@@ -60,17 +86,11 @@ Item {
                     model: root.viewModel.status
                 }
 
-                Label {
-                    objectName: "gameStatus"
-                    text: root.viewModel.statusText
-                    color: "#c3d1c1"
-                }
-
                 Button {
-                    objectName: "returnHomeButton"
-                    text: qsTr("返回首页")
-                    enabled: root.viewModel.canGoHome
-                    onClicked: root.viewModel.goHome()
+                    objectName: "pauseGameButton"
+                    text: qsTr("暂停")
+                    enabled: root.viewModel.canPauseGame
+                    onClicked: root.viewModel.pauseGame()
                 }
             }
         }

@@ -1,11 +1,11 @@
 #include "GameSessionService.h"
+#include "../support/BoardCycle.h"
 #include "QtTickSource.h"
 #include "SettingsService.h"
 #include "../support/ManualTickSource.h"
 #include "../support/MemorySettingsStore.h"
 
 #include <QtTest>
-#include <algorithm>
 #include <stdexcept>
 #include <utility>
 
@@ -32,43 +32,6 @@ SnakeGame gameWithFirstFoodAhead()
     });
 }
 
-Direction directionTo(Cell from, Cell to)
-{
-    if (from.x != to.x)
-        return from.x < to.x ? Direction::Right : Direction::Left;
-    return from.y < to.y ? Direction::Down : Direction::Up;
-}
-
-std::vector<Cell> boardCycle()
-{
-    const int width = GameSnapshot::boardWidth;
-    const int height = GameSnapshot::boardHeight;
-    std::vector<Cell> cycle{{0, 0}};
-    // 每行走满其余列，最后经第零列回到起点。
-    for (int y = 0; y < height; ++y) {
-        for (int column = 1; column < width; ++column) {
-            const int x = y % 2 == 0 ? column : width - column;
-            cycle.push_back({x, y});
-        }
-    }
-    for (int y = height - 1; y > 0; --y)
-        cycle.push_back({0, y});
-
-    const auto tail = std::find(cycle.begin(), cycle.end(), Cell{8, 10});
-    std::rotate(cycle.begin(), tail, cycle.end());
-    return cycle;
-}
-
-std::size_t freeIndex(const std::vector<Cell> &cycle, std::size_t targetIndex)
-{
-    const auto linearIndex = [](Cell cell) { return cell.y * GameSnapshot::boardWidth + cell.x; };
-    const int target = linearIndex(cycle[targetIndex]);
-    const auto occupiedBeforeTarget = std::count_if(
-        cycle.begin(), cycle.begin() + targetIndex,
-        [=](Cell cell) { return linearIndex(cell) < target; });
-    return static_cast<std::size_t>(target - occupiedBeforeTarget);
-}
-
 } // namespace
 
 class TestGameSession : public QObject
@@ -85,7 +48,9 @@ private slots:
     {
         Dependencies deps;
         GameSessionService session(deps.settings, deps.clock);
-        QSignalSpy changes(&session, &GameSessionService::sessionChanged);
+        QSignalSpy states(&session, &GameSessionService::stateChanged);
+        QSignalSpy snapshots(&session, &GameSessionService::snapshotChanged);
+        QSignalSpy selections(&deps.settings, &SettingsService::selectedDifficultyChanged);
         QCOMPARE(session.state(), SessionState::Ready);
         QCOMPARE(session.difficulty(), Difficulty::Normal);
         QCOMPARE(session.intervalMs(), 160);
@@ -101,19 +66,24 @@ private slots:
         QVERIFY(!session.requestDirection(Direction::Up));
         QVERIFY(!session.selectDifficulty(static_cast<Difficulty>(9)));
         QCOMPARE(deps.store.saveCalls, 0);
-        QCOMPARE(changes.count(), 0);
+        QCOMPARE(states.count(), 0);
+        QCOMPARE(snapshots.count(), 0);
+        QCOMPARE(selections.count(), 0);
 
         deps.store.saveSucceeds = false;
         QVERIFY(session.selectDifficulty(Difficulty::Easy));
         QCOMPARE(session.intervalMs(), 240);
         QVERIFY(session.selectDifficulty(Difficulty::Easy));
-        QCOMPARE(changes.count(), 1);
+        QCOMPARE(states.count(), 0);
+        QCOMPARE(snapshots.count(), 0);
+        QCOMPARE(selections.count(), 1);
         QCOMPARE(deps.store.saveCalls, 2);
 
         QVERIFY(session.start());
         QCOMPARE(session.state(), SessionState::Running);
         QCOMPARE(deps.clock.delayMs(), 240);
-        QCOMPARE(changes.count(), 2);
+        QCOMPARE(states.count(), 1);
+        QCOMPARE(snapshots.count(), 1);
         QVERIFY(!session.start());
         QVERIFY(!session.selectDifficulty(Difficulty::Hard));
         QVERIFY(!session.resume());
@@ -121,7 +91,8 @@ private slots:
         QVERIFY(!session.returnHome());
         QVERIFY(!session.pause(PauseReason::None));
         QVERIFY(!session.pause(static_cast<PauseReason>(9)));
-        QCOMPARE(changes.count(), 2);
+        QCOMPARE(states.count(), 1);
+        QCOMPARE(snapshots.count(), 1);
 
         deps.store.saveSucceeds = true;
         QVERIFY(deps.settings.setSelectedDifficulty(Difficulty::Hard));
@@ -131,6 +102,8 @@ private slots:
         QVERIFY(session.restart());
         QCOMPARE(session.difficulty(), Difficulty::Hard);
         QCOMPARE(deps.clock.delayMs(), 100);
+        QCOMPARE(states.count(), 3);
+        QCOMPARE(snapshots.count(), 2);
     }
 
     void pausePreservesTurnAndResumeReplacesTick()
@@ -139,14 +112,19 @@ private slots:
         GameSessionService session(deps.settings, deps.clock,
                                    SnakeGame([](std::size_t) { return 0; }));
         QVERIFY(session.start());
-        QSignalSpy changes(&session, &GameSessionService::sessionChanged);
+        QSignalSpy states(&session, &GameSessionService::stateChanged);
+        QSignalSpy snapshots(&session, &GameSessionService::snapshotChanged);
+        QSignalSpy pauses(&session, &GameSessionService::paused);
+        QSignalSpy finishes(&session, &GameSessionService::finished);
         const auto oldTick = deps.clock.generation();
         QVERIFY(!session.requestDirection(Direction::Left));
         QVERIFY(session.requestDirection(Direction::Up));
         QVERIFY(!session.requestDirection(Direction::Down));
         QCOMPARE(session.snapshot().direction, Direction::Right);
         QCOMPARE(deps.clock.generation(), oldTick);
-        QCOMPARE(changes.count(), 0);
+        QCOMPARE(states.count(), 0);
+        QCOMPARE(snapshots.count(), 0);
+        QCOMPARE(pauses.count(), 0);
 
         QVERIFY(session.pause(PauseReason::WindowInactive));
         QCOMPARE(session.state(), SessionState::Paused);
@@ -157,7 +135,13 @@ private slots:
         QVERIFY(!deps.clock.fire(oldTick));
         QCOMPARE(session.snapshot().snake.front(), (Cell{10, 10}));
 
+        QCOMPARE(states.count(), 1);
+        QCOMPARE(snapshots.count(), 0);
+        QCOMPARE(pauses.count(), 1);
+
         QVERIFY(session.resume());
+        QCOMPARE(states.count(), 2);
+        QCOMPARE(snapshots.count(), 0);
         QCOMPARE(session.pauseReason(), PauseReason::None);
         QCOMPARE(deps.clock.delayMs(), 160);
         QVERIFY(!deps.clock.fire(oldTick));
@@ -165,7 +149,10 @@ private slots:
         QCOMPARE(session.snapshot().snake.front(), (Cell{10, 9}));
         QCOMPARE(session.snapshot().direction, Direction::Up);
         QVERIFY(deps.clock.armed());
-        QCOMPARE(changes.count(), 3);
+        QCOMPARE(states.count(), 2);
+        QCOMPARE(snapshots.count(), 1);
+        QCOMPARE(pauses.count(), 1);
+        QCOMPARE(finishes.count(), 0);
     }
 
     void abandoningAndDestructionDoNotSettle()
@@ -201,7 +188,7 @@ private slots:
         deps.store.saveSucceeds = false;
         GameSessionService session(deps.settings, deps.clock, gameWithFirstFoodAhead());
         bool observedScore = false;
-        bool observedSession = false;
+        QSignalSpy finishes(&session, &GameSessionService::finished);
         connect(&deps.settings, &SettingsService::highScoreChanged, this, [&](Difficulty difficulty) {
             observedScore = true;
             QCOMPARE(difficulty, Difficulty::Normal);
@@ -209,10 +196,9 @@ private slots:
             QCOMPARE(session.endReason(), EndReason::WallCollision);
             QVERIFY(!deps.clock.armed());
         });
-        connect(&session, &GameSessionService::sessionChanged, this, [&] {
-            if (session.state() != SessionState::GameOver)
-                return;
-            observedSession = true;
+        connect(&session, &GameSessionService::finished, this, [&] {
+            QCOMPARE(session.state(), SessionState::GameOver);
+            QCOMPARE(session.snapshot().score, 10);
             QVERIFY(observedScore);
             QCOMPARE(deps.settings.highScore(Difficulty::Normal), 10);
         });
@@ -221,13 +207,14 @@ private slots:
         for (int i = 0; i < 10; ++i)
             QVERIFY(deps.clock.fire());
 
-        QVERIFY(observedSession);
+        QCOMPARE(finishes.count(), 1);
         QCOMPARE(session.state(), SessionState::GameOver);
         QCOMPARE(session.snapshot().snake.front(), (Cell{19, 10}));
         QCOMPARE(session.snapshot().score, 10);
         QCOMPARE(deps.store.saveCalls, 1);
         QVERIFY(!deps.clock.fire());
         emit deps.clock.timeout();
+        QCOMPARE(finishes.count(), 1);
         QCOMPARE(deps.store.saveCalls, 1);
         QVERIFY(!session.requestDirection(Direction::Up));
         QVERIFY(!session.pause(PauseReason::User));
@@ -241,18 +228,21 @@ private slots:
     void fullBoardSettlesOnce()
     {
         Dependencies deps;
-        const auto cycle = boardCycle();
+        const auto cycle = snake::test::boardCycle();
         std::size_t index = 3;
-        SnakeGame game([&](std::size_t) { return freeIndex(cycle, index++); });
+        SnakeGame game([&](std::size_t) { return snake::test::freeIndex(cycle, index++); });
         GameSessionService session(deps.settings, deps.clock, std::move(game));
         QVERIFY(session.selectDifficulty(Difficulty::Hard));
         QSignalSpy scores(&deps.settings, &SettingsService::highScoreChanged);
+        QSignalSpy states(&session, &GameSessionService::stateChanged);
+        QSignalSpy snapshots(&session, &GameSessionService::snapshotChanged);
+        QSignalSpy finishes(&session, &GameSessionService::finished);
         QVERIFY(session.start());
 
         for (std::size_t target = 3; target < cycle.size(); ++target) {
             const auto state = session.snapshot();
             QCOMPARE(state.food, std::optional<Cell>{cycle[target]});
-            const auto direction = directionTo(state.snake.front(), cycle[target]);
+            const auto direction = snake::test::directionTo(state.snake.front(), cycle[target]);
             if (state.direction != direction)
                 QVERIFY(session.requestDirection(direction));
             QVERIFY(deps.clock.fire());
@@ -269,7 +259,12 @@ private slots:
         emit deps.clock.timeout();
         QCOMPARE(scores.count(), 1);
         QCOMPARE(deps.store.saveCalls, 2);
+        QCOMPARE(finishes.count(), 1);
+        QCOMPARE(states.count(), 2);
+        QCOMPARE(snapshots.count(), static_cast<int>(cycle.size() - 2));
         QVERIFY(session.returnHome());
+        QCOMPARE(states.count(), 3);
+        QCOMPARE(snapshots.count(), static_cast<int>(cycle.size() - 1));
         QCOMPARE(session.state(), SessionState::Ready);
     }
 
@@ -283,13 +278,15 @@ private slots:
             return 190;
         });
         GameSessionService session(deps.settings, deps.clock, std::move(game));
-        QSignalSpy changes(&session, &GameSessionService::sessionChanged);
+        QSignalSpy states(&session, &GameSessionService::stateChanged);
+        QSignalSpy snapshots(&session, &GameSessionService::snapshotChanged);
 
         QVERIFY(!session.start());
         QCOMPARE(session.state(), SessionState::Ready);
         QVERIFY(session.snapshot().snake.empty());
         QVERIFY(!deps.clock.armed());
-        QCOMPARE(changes.count(), 0);
+        QCOMPARE(states.count(), 0);
+        QCOMPARE(snapshots.count(), 0);
 
         randomFails = false;
         QVERIFY(session.start());
@@ -305,7 +302,8 @@ private slots:
         QCOMPARE(session.snapshot().snake, before.snake);
         QCOMPARE(session.snapshot().food, before.food);
         QCOMPARE(session.snapshot().score, 0);
-        QCOMPARE(changes.count(), 1);
+        QCOMPARE(states.count(), 1);
+        QCOMPARE(snapshots.count(), 1);
 
         QVERIFY(session.pause(PauseReason::User));
         QVERIFY(!session.restart());

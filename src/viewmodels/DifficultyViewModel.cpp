@@ -36,7 +36,7 @@ DifficultyViewModel::DifficultyViewModel(GameSessionService &session, SettingsSe
         if (selected)
             emit selectedBestScoreChanged();
     });
-    connect(&m_session, &GameSessionService::sessionChanged,
+    connect(&m_session, &GameSessionService::stateChanged,
             this, &DifficultyViewModel::updateAvailability);
     connect(m_windows.get(), &IWindowManager::busyChanged,
             this, &DifficultyViewModel::updateAvailability);

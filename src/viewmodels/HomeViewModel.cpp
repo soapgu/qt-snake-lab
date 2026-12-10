@@ -19,8 +19,7 @@ HomeViewModel::HomeViewModel(GameSessionService &session, std::shared_ptr<IWindo
     difficulty.release();
 
     connect(this, &ScreenViewModel::isActiveChanged, this, &HomeViewModel::updateCanStartGame);
-    connect(&m_session, &GameSessionService::sessionChanged, this, &HomeViewModel::updateCanStartGame);
-    connect(m_windows.get(), &IWindowManager::busyChanged, this, &HomeViewModel::updateCanStartGame);
+    connect(&m_session, &GameSessionService::stateChanged, this, &HomeViewModel::updateCanStartGame);
 }
 
 bool HomeViewModel::canStartGame() const
@@ -36,7 +35,7 @@ void HomeViewModel::startGame()
 
 void HomeViewModel::updateCanStartGame()
 {
-    setAndNotify(m_canStartGame, isActive() && m_session.state() == SessionState::Ready && !m_windows->busy(),
+    setAndNotify(m_canStartGame, isActive() && m_session.state() == SessionState::Ready,
                  &HomeViewModel::canStartGameChanged);
 }
 

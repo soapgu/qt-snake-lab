@@ -1,11 +1,9 @@
 #pragma once
 
 #include "BoardViewModel.h"
-#include "GameSessionTypes.h"
 #include "GameStatusViewModel.h"
 
 #include <CaliburnMicroQt/Conductor.h>
-#include <QString>
 #include <memory>
 
 class IWindowManager;
@@ -15,15 +13,19 @@ namespace snake {
 class GameSessionService;
 class ShellViewModel;
 
-class GameViewModel final : public Conductor<ScreenViewModel>::Collection::OneActive
+#ifdef Q_MOC_RUN
+class GameViewModel final : public ConductorSingleItem
+#else
+class GameViewModel final : public Conductor<ScreenViewModel>
+#endif
 {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("由应用装配层创建")
     Q_PROPERTY(snake::BoardViewModel *board READ board CONSTANT)
     Q_PROPERTY(snake::GameStatusViewModel *status READ status CONSTANT)
-    Q_PROPERTY(QString statusText READ statusText NOTIFY statusTextChanged)
-    Q_PROPERTY(bool canGoHome READ canGoHome NOTIFY canGoHomeChanged)
+    Q_PROPERTY(bool canPauseGame READ canPauseGame NOTIFY operationsChanged)
+    Q_PROPERTY(bool canResumeGame READ canResumeGame NOTIFY operationsChanged)
 
 public:
     GameViewModel(GameSessionService &session, std::shared_ptr<IWindowManager> windows,
@@ -33,23 +35,26 @@ public:
     GameStatusViewModel *status() const { return m_status; }
 
     bool beginSession();
-    QString statusText() const;
-    bool canGoHome() const;
+    bool canPauseGame() const;
+    bool canResumeGame() const;
+    Q_INVOKABLE void pauseGame();
+    Q_INVOKABLE void resumeGame();
+    Q_INVOKABLE void restartGame();
     Q_INVOKABLE void goHome();
 
 signals:
-    void statusTextChanged();
-    void canGoHomeChanged();
+    void operationsChanged();
 
 private:
     friend class ShellViewModel;
     void cancelOpening();
+    bool canInteract() const;
+    bool canLeaveFinishedGame() const;
 
     GameSessionService &m_session;
     std::shared_ptr<IWindowManager> m_windows;
     BoardViewModel *m_board;
     GameStatusViewModel *m_status;
-    SessionState m_state;
 };
 
 } // namespace snake

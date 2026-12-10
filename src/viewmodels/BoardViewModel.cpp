@@ -39,7 +39,8 @@ BoardViewModel::BoardViewModel(GameSessionService &session, std::shared_ptr<IWin
     if (!m_windows)
         throw std::invalid_argument("棋盘需要窗口服务");
     m_model.setParent(this);
-    connect(&m_session, &GameSessionService::sessionChanged, this, &BoardViewModel::refresh);
+    connect(&m_session, &GameSessionService::snapshotChanged, this, &BoardViewModel::refresh);
+    connect(&m_session, &GameSessionService::stateChanged, this, &BoardViewModel::updateAvailability);
     connect(m_windows.get(), &IWindowManager::busyChanged, this, &BoardViewModel::updateAvailability);
     refresh();
 }
@@ -65,7 +66,6 @@ void BoardViewModel::refresh()
     m_direction = direction;
     m_model.applySnapshot(snapshot);
     if (changedDirection) emit directionChanged();
-    updateAvailability();
 }
 
 void BoardViewModel::updateAvailability()

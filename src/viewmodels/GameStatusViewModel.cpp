@@ -7,7 +7,11 @@ namespace snake {
 GameStatusViewModel::GameStatusViewModel(GameSessionService &session, SettingsService &settings)
     : m_session(session), m_settings(settings), m_difficulty(session.difficulty())
 {
-    connect(&m_session, &GameSessionService::sessionChanged, this, &GameStatusViewModel::refresh);
+    connect(&m_session, &GameSessionService::snapshotChanged, this, &GameStatusViewModel::refresh);
+    connect(&m_settings, &SettingsService::selectedDifficultyChanged, this, [this] {
+        if (m_session.state() == SessionState::Ready)
+            refresh();
+    });
     connect(&m_settings, &SettingsService::highScoreChanged, this, [this](Difficulty difficulty) {
         if (difficulty == m_session.difficulty())
             setAndNotify(m_bestScore, m_settings.highScore(difficulty), &GameStatusViewModel::bestScoreChanged);

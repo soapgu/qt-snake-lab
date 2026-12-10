@@ -2,6 +2,8 @@
 
 #include "ShellViewModel.h"
 #include "GameSessionService.h"
+#include "PauseViewModel.h"
+#include "ResultViewModel.h"
 #include "SettingsService.h"
 
 #include <CaliburnMicroQt/InstanceProvider.h>
@@ -41,6 +43,18 @@ struct ctor_traits<snake::BoardViewModel>
 
 template<>
 struct ctor_traits<snake::GameStatusViewModel>
+{
+    BOOST_DI_INJECT_TRAITS(snake::GameSessionService &, snake::SettingsService &);
+};
+
+template<>
+struct ctor_traits<snake::PauseViewModel>
+{
+    BOOST_DI_INJECT_TRAITS(snake::GameSessionService &);
+};
+
+template<>
+struct ctor_traits<snake::ResultViewModel>
 {
     BOOST_DI_INJECT_TRAITS(snake::GameSessionService &, snake::SettingsService &);
 };

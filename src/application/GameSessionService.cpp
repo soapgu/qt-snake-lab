@@ -67,15 +67,7 @@ bool GameSessionService::start()
 
 bool GameSessionService::selectDifficulty(Difficulty difficulty)
 {
-    if (m_state != SessionState::Ready)
-        return false;
-
-    const auto previous = m_settings.selectedDifficulty();
-    if (!m_settings.setSelectedDifficulty(difficulty))
-        return false;
-    if (previous != m_settings.selectedDifficulty())
-        emit sessionChanged();
-    return true;
+    return m_state == SessionState::Ready && m_settings.setSelectedDifficulty(difficulty);
 }
 
 bool GameSessionService::requestDirection(Direction direction)
@@ -91,7 +83,8 @@ bool GameSessionService::pause(PauseReason reason)
     m_state = SessionState::Paused;
     m_pauseReason = reason;
     m_clock.disarm();
-    emit sessionChanged();
+    emit stateChanged();
+    emit paused();
     return true;
 }
 
@@ -103,7 +96,7 @@ bool GameSessionService::resume()
     m_state = SessionState::Running;
     m_pauseReason = PauseReason::None;
     m_clock.arm(intervalMs());
-    emit sessionChanged();
+    emit stateChanged();
     return true;
 }
 
@@ -123,7 +116,8 @@ bool GameSessionService::returnHome()
     m_endReason = EndReason::None;
     m_pauseReason = PauseReason::None;
     m_settled = false;
-    emit sessionChanged();
+    emit snapshotChanged();
+    emit stateChanged();
     return true;
 }
 
@@ -142,7 +136,8 @@ bool GameSessionService::beginGame()
     m_pauseReason = PauseReason::None;
     m_settled = false;
     m_clock.arm(intervalMs());
-    emit sessionChanged();
+    emit snapshotChanged();
+    emit stateChanged();
     return true;
 }
 
@@ -174,13 +169,15 @@ void GameSessionService::onTimeout()
             m_settled = true;
             m_settings.recordScore(m_gameDifficulty, m_game.snapshot().score);
         }
-    } else {
-        m_clock.arm(intervalMs());
-        if (result.outcome == StepOutcome::NoChange)
-            return;
+        emit snapshotChanged();
+        emit stateChanged();
+        emit finished();
+        return;
     }
 
-    emit sessionChanged();
+    m_clock.arm(intervalMs());
+    if (result.outcome != StepOutcome::NoChange)
+        emit snapshotChanged();
 }
 
 } // namespace snake

@@ -35,7 +35,10 @@ public:
     bool returnHome();
 
 signals:
-    void sessionChanged();
+    void stateChanged();
+    void snapshotChanged();
+    void paused();
+    void finished();
 
 private:
     bool beginGame();

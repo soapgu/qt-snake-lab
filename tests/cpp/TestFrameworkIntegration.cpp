@@ -3,6 +3,7 @@
 #include "GameSessionService.h"
 #include "QSettingsStore.h"
 #include "../support/ManualTickSource.h"
+#include "../support/BoardCycle.h"
 #include "SettingsService.h"
 // moc 只处理测试槽，无需解析 Boost.Ext.DI 模板。
 #ifndef Q_MOC_RUN
@@ -38,6 +39,12 @@ bool iocUnbound()
     return false;
 }
 
+struct RoundInput
+{
+    const std::vector<snake::Cell> winningCycle = snake::test::boardCycle();
+    bool winRound = false;
+};
+
 class StartupTests final : public QObject
 {
     Q_OBJECT
@@ -46,6 +53,7 @@ public:
     snake::GameSessionService *session = nullptr;
     bool restoredHome = false;
     snake::ManualTickSource *clock = nullptr;
+    RoundInput *roundInput = nullptr;
     QPointer<snake::DifficultyViewModel> difficulty;
     QPointer<QQuickWindow> window;
     QPointer<QQuickItem> homeView;
@@ -78,11 +86,11 @@ private:
         QPointer<QQuickItem> gameView = host->property("item").value<QQuickItem *>();
         QVERIFY(gameView);
         QCOMPARE(gameView->property("viewModel").value<snake::GameViewModel *>(), game.data());
-        auto *status = gameView->findChild<QQuickItem *>(QStringLiteral("gameStatus"));
-        auto *back = gameView->findChild<QQuickItem *>(QStringLiteral("returnHomeButton"));
-        QVERIFY(status && back);
-        QCOMPARE(status->property("text").toString(), QStringLiteral("游戏进行中"));
-        QVERIFY(!back->isEnabled());
+        auto *pauseButton = gameView->findChild<QQuickItem *>(QStringLiteral("pauseGameButton"));
+        auto *overlayHost = gameView->findChild<QQuickItem *>(QStringLiteral("overlayHost"));
+        QVERIFY(pauseButton && pauseButton->isEnabled() && overlayHost);
+        QVERIFY(!game->activeItem());
+        QVERIFY(!overlayHost->property("item").value<QQuickItem *>());
         home->startGame();
         QCOMPARE(shell->items().size(), 2);
         QCOMPARE(shell->activeItem(), game.data());
@@ -93,6 +101,44 @@ private:
         QPointer<QQuickItem> boardView = boardHost->property("item").value<QQuickItem *>();
         auto *statusView = statusHost->property("item").value<QQuickItem *>();
         QVERIFY(boardView && statusView);
+        QTRY_VERIFY_WITH_TIMEOUT(boardView && boardView->hasActiveFocus(), 2000);
+        clickItem(pauseButton);
+        QCOMPARE(session->state(), snake::SessionState::Paused);
+        QPointer<snake::PauseViewModel> pause = qobject_cast<snake::PauseViewModel *>(game->activeItem());
+        QVERIFY(pause && pause->isActive());
+        QVERIFY(!game->board()->canTurn());
+        const auto headBeforePause = session->snapshot().snake.front();
+        QVERIFY(!clock->fire());
+        auto *pauseView = overlayHost->property("item").value<QQuickItem *>();
+        QVERIFY(pauseView);
+        QCOMPARE(pauseView->property("viewModel").value<snake::PauseViewModel *>(), pause.data());
+        auto *resume = pauseView->findChild<QQuickItem *>(QStringLiteral("resumeGameButton"));
+        QVERIFY(resume && resume->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(resume->hasActiveFocus(), 2000);
+        QTest::keyClick(window, Qt::Key_W);
+        QCOMPARE(session->snapshot().snake.front(), headBeforePause);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(session->state(), snake::SessionState::Running);
+        QCOMPARE(shell->activeItem(), game.data());
+        QVERIFY(!game->activeItem());
+        QTRY_VERIFY(pause.isNull());
+        QVERIFY(!overlayHost->property("item").value<QQuickItem *>());
+        QVERIFY(clock->armed());
+        QTRY_VERIFY_WITH_TIMEOUT(boardView && boardView->hasActiveFocus(), 2000);
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(session->state(), snake::SessionState::Paused);
+        pause = qobject_cast<snake::PauseViewModel *>(game->activeItem());
+        QVERIFY(pause && pause->isActive());
+        pauseView = overlayHost->property("item").value<QQuickItem *>();
+        QVERIFY(pauseView);
+        resume = pauseView->findChild<QQuickItem *>(QStringLiteral("resumeGameButton"));
+        QVERIFY(resume);
+        clickItem(resume);
+        QCOMPARE(session->state(), snake::SessionState::Running);
+        QVERIFY(!game->activeItem());
+        QTRY_VERIFY(pause.isNull());
+
         QCOMPARE(boardView->property("viewModel").value<snake::BoardViewModel *>(), game->board());
         QCOMPARE(statusView->property("viewModel").value<snake::GameStatusViewModel *>(), game->status());
         QCOMPARE(boardHost->width(), boardHost->height());
@@ -180,8 +226,39 @@ private:
         for (int i = 0; session->state() == snake::SessionState::Running && i < 20; ++i)
             QVERIFY(clock->fire());
         QCOMPARE(session->state(), snake::SessionState::GameOver);
-        QCOMPARE(status->property("text").toString(), QStringLiteral("本局结束"));
-        QVERIFY(back->isEnabled());
+        QPointer<snake::ResultViewModel> result = qobject_cast<snake::ResultViewModel *>(game->activeItem());
+        QVERIFY(result && result->isActive());
+        auto *resultView = overlayHost->property("item").value<QQuickItem *>();
+        QVERIFY(resultView);
+        QCOMPARE(resultView->property("viewModel").value<snake::ResultViewModel *>(), result.data());
+        auto *resultTitle = resultView->findChild<QQuickItem *>(QStringLiteral("resultTitle"));
+        auto *resultReason = resultView->findChild<QQuickItem *>(QStringLiteral("resultReason"));
+        auto *resultScore = resultView->findChild<QQuickItem *>(QStringLiteral("resultScore"));
+        auto *restart = resultView->findChild<QQuickItem *>(QStringLiteral("restartGameButton"));
+        QVERIFY(resultTitle && resultReason && resultScore && restart);
+        QCOMPARE(resultTitle->property("text").toString(), QStringLiteral("本局结束"));
+        QCOMPARE(resultReason->property("text").toString(), QStringLiteral("撞到墙壁"));
+        QCOMPARE(resultScore->property("text").toString(), QStringLiteral("本局 10 分 · 最高 20 分"));
+        QTRY_VERIFY_WITH_TIMEOUT(restart->hasActiveFocus(), 2000);
+        clickItem(restart);
+        QCOMPARE(session->state(), snake::SessionState::Running);
+        QCOMPARE(shell->activeItem(), game.data());
+        QCOMPARE(boardHost->property("item").value<QQuickItem *>(), boardView.data());
+        QCOMPARE(session->snapshot().score, 0);
+        QVERIFY(!game->activeItem());
+        QTRY_VERIFY(result.isNull());
+        QVERIFY(!overlayHost->property("item").value<QQuickItem *>());
+        QTRY_VERIFY_WITH_TIMEOUT(boardView && boardView->hasActiveFocus(), 2000);
+
+        for (int i = 0; session->state() == snake::SessionState::Running && i < 20; ++i)
+            QVERIFY(clock->fire());
+        QCOMPARE(session->state(), snake::SessionState::GameOver);
+        result = qobject_cast<snake::ResultViewModel *>(game->activeItem());
+        QVERIFY(result && result->isActive());
+        resultView = overlayHost->property("item").value<QQuickItem *>();
+        QVERIFY(resultView);
+        auto *back = resultView->findChild<QQuickItem *>(QStringLiteral("returnHomeButton"));
+        QVERIFY(back && back->isEnabled());
 
         bool viewReleasedBeforeGame = false;
         QObject releaseCheck;
@@ -189,7 +266,7 @@ private:
                 [&] { viewReleasedBeforeGame = !game.isNull(); });
         clickItem(back);
         QTRY_COMPARE(session->state(), snake::SessionState::Ready);
-        QTRY_VERIFY(!gameView && !game);
+        QTRY_VERIFY(!gameView && !game && !result);
         QVERIFY(viewReleasedBeforeGame);
         QVERIFY(!clock->armed());
         QCOMPARE(shell->items().size(), 1);
@@ -198,6 +275,46 @@ private:
         homeView = host->property("item").value<QQuickItem *>();
         QVERIFY(homeView);
         QCOMPARE(homeView->property("viewModel").value<snake::HomeViewModel *>(), home.data());
+    }
+
+    void winAndReturn(QQuickItem *host)
+    {
+        roundInput->winRound = true;
+        const auto &winningCycle = roundInput->winningCycle;
+        auto *start = homeView->findChild<QQuickItem *>(QStringLiteral("startGameButton"));
+        QVERIFY(start && start->isEnabled());
+        clickItem(start);
+        QCOMPARE(session->state(), snake::SessionState::Running);
+        auto *game = qobject_cast<snake::GameViewModel *>(shell->activeItem());
+        QVERIFY(game);
+
+        for (std::size_t target = 3; target < winningCycle.size(); ++target) {
+            const auto snapshot = session->snapshot();
+            QCOMPARE(snapshot.food, std::optional<snake::Cell>{winningCycle[target]});
+            const auto direction = snake::test::directionTo(snapshot.snake.front(), winningCycle[target]);
+            if (snapshot.direction != direction)
+                QVERIFY(session->requestDirection(direction));
+            QVERIFY(clock->fire());
+        }
+
+        QCOMPARE(session->state(), snake::SessionState::Won);
+        auto *result = qobject_cast<snake::ResultViewModel *>(game->activeItem());
+        QVERIFY(result && result->won());
+        QCOMPARE(result->score(), 3970);
+        QCOMPARE(result->bestScore(), 3970);
+        auto *gameItem = host->property("item").value<QQuickItem *>();
+        QVERIFY(gameItem);
+        auto *title = gameItem->findChild<QQuickItem *>(QStringLiteral("resultTitle"));
+        auto *reason = gameItem->findChild<QQuickItem *>(QStringLiteral("resultReason"));
+        auto *back = gameItem->findChild<QQuickItem *>(QStringLiteral("returnHomeButton"));
+        QVERIFY(title && reason && back && back->isEnabled());
+        QCOMPARE(title->property("text").toString(), QStringLiteral("胜利"));
+        QCOMPARE(reason->property("text").toString(), QStringLiteral("已填满棋盘"));
+        clickItem(back);
+        QCOMPARE(session->state(), snake::SessionState::Ready);
+        QCOMPARE(shell->activeItem(), home.data());
+        homeView = host->property("item").value<QQuickItem *>();
+        QVERIFY(homeView);
     }
 
 private slots:
@@ -260,12 +377,12 @@ private slots:
         auto *interval = difficultyView->findChild<QQuickItem *>(QStringLiteral("difficultyInterval"));
         QVERIFY(selector && score && interval);
         QVERIFY(selector->isEnabled());
-        QCOMPARE(difficulty->easyBestScore(), 20);
+        QCOMPARE(difficulty->easyBestScore(), restoredHome ? 3970 : 20);
         QCOMPARE(difficulty->normalBestScore(), 40);
         QCOMPARE(difficulty->hardBestScore(), 80);
         if (restoredHome) {
             QCOMPARE(selector->property("currentIndex").toInt(), 0);
-            QCOMPARE(score->property("text").toString(), QStringLiteral("最高分 20"));
+            QCOMPARE(score->property("text").toString(), QStringLiteral("最高分 3970"));
             QCOMPARE(session->difficulty(), snake::Difficulty::Easy);
         } else {
             QCOMPARE(selector->property("currentIndex").toInt(), 2);
@@ -320,6 +437,9 @@ private slots:
             if (QTest::currentTestFailed())
                 return;
             startAndReturn(host);
+            if (QTest::currentTestFailed())
+                return;
+            winAndReturn(host);
             if (QTest::currentTestFailed())
                 return;
         }
@@ -406,15 +526,20 @@ int main(int argc, char *argv[])
     snake::SettingsService settings(store);
     settings.load();
     snake::ManualTickSource clock;
+    RoundInput roundInput;
     snake::GameSessionService session(settings, clock, snake::SnakeGame(
-        [failOpening = !missingRootView && !restoredHome](std::size_t count) mutable -> std::size_t {
+        [&roundInput, failOpening = !missingRootView && !restoredHome,
+         target = std::size_t{3}](std::size_t count) mutable -> std::size_t {
             if (failOpening) {
                 failOpening = false;
                 return count;
             }
+            if (roundInput.winRound)
+                return snake::test::freeIndex(roundInput.winningCycle, target++);
             return 190;
         }));
     TestBootstrapper bootstrapper(app, session, settings, clock, missingRootView, restoredHome);
+    bootstrapper.tests.roundInput = &roundInput;
     QTimer::singleShot(15000, &app, [] { QCoreApplication::exit(2); });
     const int result = bootstrapper.run();
 
