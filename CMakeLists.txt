@@ -47,6 +47,8 @@ set_source_files_properties(qml/views/ShellView.qml PROPERTIES QT_RESOURCE_ALIAS
 set_source_files_properties(qml/views/HomeView.qml PROPERTIES QT_RESOURCE_ALIAS views/HomeView.qml)
 set_source_files_properties(qml/views/DifficultyView.qml PROPERTIES QT_RESOURCE_ALIAS views/DifficultyView.qml)
 set_source_files_properties(qml/views/GameView.qml PROPERTIES QT_RESOURCE_ALIAS views/GameView.qml)
+set_source_files_properties(qml/views/BoardView.qml PROPERTIES QT_RESOURCE_ALIAS views/BoardView.qml)
+set_source_files_properties(qml/views/GameStatusView.qml PROPERTIES QT_RESOURCE_ALIAS views/GameStatusView.qml)
 qt_add_qml_module(QtSnakeLabModule
     STATIC
     URI QtSnakeLab
@@ -59,7 +61,13 @@ qt_add_qml_module(QtSnakeLabModule
         src/viewmodels/ShellViewModel.h src/viewmodels/ShellViewModel.cpp
         src/viewmodels/DifficultyViewModel.h src/viewmodels/DifficultyViewModel.cpp
         src/viewmodels/GameViewModel.h src/viewmodels/GameViewModel.cpp
-    QML_FILES qml/views/ShellView.qml qml/views/HomeView.qml qml/views/DifficultyView.qml qml/views/GameView.qml
+        src/viewmodels/GameEnumsQml.h
+        src/viewmodels/BoardCellModel.h src/viewmodels/BoardCellModel.cpp
+        src/viewmodels/BoardViewModel.h src/viewmodels/BoardViewModel.cpp
+        src/viewmodels/GameStatusViewModel.h src/viewmodels/GameStatusViewModel.cpp
+    QML_FILES
+        qml/views/ShellView.qml qml/views/HomeView.qml qml/views/DifficultyView.qml
+        qml/views/GameView.qml qml/views/BoardView.qml qml/views/GameStatusView.qml
 )
 target_include_directories(QtSnakeLabModule PUBLIC src/viewmodels PRIVATE src/app)
 target_link_libraries(QtSnakeLabModule PUBLIC Caliburn::MicroQt SnakeApplication PRIVATE SnakeBoostDI Qt6::Quick Qt6::QuickControls2)

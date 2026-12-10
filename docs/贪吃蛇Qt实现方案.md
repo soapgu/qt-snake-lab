@@ -8,7 +8,7 @@
 
 **2026-11-24 设计修订。** FetchContent 固定到 Caliburn.Micro.Qt `v1.2.0`。框架负责 Provider 的绑定、窗口服务解析与退出解绑，应用使用 Boost.Ext.DI v1.3.2 绑定业务依赖。Shell 和按需创建的 Game 共用同一个 Provider，确认继续使用框架内置独立模态窗口。
 
-「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。「规则核心」已实现纯 C++ 领域库及规则测试。「会话与设置」已实现状态机、单次计时、设置服务、持久化与测试。「业务装配与首页难度」已接入入口、Provider 和首页。「开局与页面导航」已接入开始游戏、简版游戏页及终局返回。后续章节继续描述首版目标，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
+「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。「规则核心」已实现纯 C++ 领域库及规则测试。「会话与设置」已实现状态机、单次计时、设置服务、持久化与测试。「业务装配与首页难度」已接入入口、Provider 和首页。「开局与页面导航」已接入开始游戏、简版游戏页及终局返回。「棋盘、局内状态与方向输入」已接入真实棋盘与键盘操作。后续章节继续描述首版目标，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
 
 ## 2. 框架接入与应用边界
 
@@ -120,7 +120,7 @@ Shell 在开局时直接调用 `IoC::Create<GameViewModel>()`。后续接入 Boa
 
 ### 3.3 开始、返回与释放
 
-当前实现已支持开局和终局返回。最小 Game View 显示会话状态，运行中的重开和返回随完整交互接入。
+当前实现已支持开局和终局返回。Game View 已显示棋盘和局内状态，运行中的重开和返回随完整交互接入。
 
 1. 启动只创建 Shell/Home/Difficulty。Shell 登记并选择 Home，框架显示根窗口时激活 Shell，再由集合基类传播到 Home。
 2. Home.startGame 通过 parentViewModel() 调用 Shell.startGame。Shell 检查首页仍活动、会话 Ready、窗口服务不忙且无 Game 或在途开始，用作用域标记拒绝重复请求。Shell 通过 IoC 创建并初始化候选，`addItem(std::move(candidate))` 成功接管但不选中，再调用 Game.beginSession，开始成功才选择 Game。创建返回空或抛异常时记录诊断并保留首页与 Ready 状态，异常在 C++ 意图处理边界收敛。接管或开始失败同样保留首页，已接管候选通过 closeItem 清理，未接管候选由 unique_ptr 释放。
@@ -236,7 +236,7 @@ Game 持有同一个 `std::shared_ptr<IWindowManager>`。重开/返回请求在 
 | HomeView.qml | Home：开始意图 | ViewHost 装配 Difficulty，开始按钮直接调用 startGame |
 | DifficultyView.qml | Difficulty：三档选择、间隔、最高分 | selectDifficulty(int)，只在首页活动、Ready、服务不忙时可用 |
 | GameView.qml | Game：Board/Status 和 Pause/Result 选择 | 三个 ViewHost 绑定 board/status/activeItem；处理空格/Esc |
-| BoardView.qml | Board：400 格、方向与无障碍说明 | Grid/Repeater，方向/WASD 转 turn(int) |
+| BoardView.qml | Board：400 格、方向与棋盘的无障碍名称 | Grid/Repeater，方向/WASD 转 turn(int) |
 | GameStatusView.qml | GameStatus：分数、长度、难度、间隔、最高分 | 只读属性与精确通知 |
 | PauseView.qml | Pause：原因、继续/重开/返回意图 | Game 在 C++ 处理具名意图 |
 | ResultView.qml | Result：胜负、成绩、再玩/返回意图 | Game 在 C++ 处理具名意图 |
@@ -247,7 +247,7 @@ Keys 使用 AfterItem 优先级，忽略自动重复、已消费事件和不匹�
 
 ViewHost 提供 FocusScope 和加载，不自动驱动 VM 生命周期，也没有业务默认焦点恢复协议。业务 View 暴露只读 defaultFocusItem 并在 View 装配完成、状态切换和确认结束时处理焦点：开始/继续/重开到棋盘，暂停/取消确认到继续按钮，终局到再玩，返回到首页开始；只在所属窗口活动时请求焦点，失焦不抢焦点。具体装配用宿主 itemChanged/组件完成事件和状态属性通知，不向 VM 传入 Item。
 
-初始窗口 1280 × 800，验收 800 × 600 和 1280 × 800；内容宽度小于 700 时改为上下布局，必要时纵向滚动，无横向溢出。棋盘正方形，暂停/结算覆盖棋盘；确认使用独立原生模态窗口。无障碍说明使用中文、一基行列，含分数、长度、蛇头及食物位置。
+初始窗口 1280 × 800，验收 800 × 600 和 1280 × 800；内容宽度小于 700 时改为上下布局，必要时纵向滚动，无横向溢出。棋盘正方形，暂停/结算覆盖棋盘；确认使用独立原生模态窗口。棋盘提供中文无障碍名称。
 
 ## 6. 实施顺序与验收
 
@@ -258,7 +258,7 @@ ViewHost 提供 FocusScope 和加载，不自动驱动 VM 生命周期，也没�
 | 会话与设置（已实现） | 单次计时、SettingsService、QSettingsStore、会话与替身 | 五状态、取消调度、暂停恢复、结算一次、精确通知、严格解码和保存失败恢复；测试隔离用户设置 |
 | 业务装配与首页难度（已实现） | 在入口创建并加载设置服务，装配计时源、会话和 Provider。接入现有 Shell/Home 与新增的 Difficulty VM、View。 | 启动只装配 Shell、Home 和 Difficulty。首页能切换三档难度、显示对应最高分，重启后恢复所选难度。框架与业务使用同一窗口服务。 |
 | 开局与页面导航（已实现） | 接通 Home 的开始操作、Shell 通过 IoC 按需创建 Game，以及最小 Game VM/View。先创建并接管 Game，再启动会话，成功后显示游戏页。 | 开始时才创建 Game。创建、接管或开局失败时保留首页和 `Ready` 状态，可再次开始。通过集成测试验证基本返回、旧页面回收以及再次开始创建新实例。 |
-| 棋盘、局内状态与方向输入 | 接入 Board、GameStatus 和 `BoardCellModel`，显示蛇、食物、本局分数与最高分，接通方向键和 WASD。 | 400 格模型随真实会话更新，覆盖移动、吃食物、计分和模型变化通知。方向输入遵循现有转向限制。 |
+| 棋盘、局内状态与方向输入（已实现） | 接入 Board、GameStatus 和 `BoardCellModel`，显示蛇、食物、本局分数与最高分，接通方向键和 WASD。 | 400 格模型随真实会话更新，覆盖移动、吃食物、计分和模型变化通知。方向输入遵循现有转向限制。 |
 | 暂停与结算覆盖层 | 接入 Pause、Result，由 Game 根据会话状态选择覆盖层。接通暂停、继续与终局后的再玩和返回。 | 运行时覆盖层为空，暂停和终局各显示对应 View。暂停、继续和再玩保留同一 Game，终局返回首页后再次开始创建新 Game。 |
 | 完整交互与释放 | 接入未结束局重开或返回时的内置模态确认、交互锁、焦点与主题。 | 验证接受、取消、空结果和异常，隔离重复请求与旧结果。确认返回后先释放 View，再回收 VM，下次开始创建新 Game。 |
 | 跨平台交付 | macOS/通用 Linux CI、麒麟原生构建、GUI 与分发记录 | 实际窗口、键盘、模态、失焦、高 DPI、重启设置和脱离构建目录启动；通用 Linux 不替代麒麟验收 |
@@ -300,6 +300,12 @@ macOS 与通用 Linux 的 GitHub Actions 工作流已定义，远端运行结果
 2026-12-10 在 macOS arm64、Qt 6.8.3 下通过 Debug 构建、`all_qmllint` 和全部 6 项 CTest。框架集成测试经实际 QML 按钮开始与返回，使用手动计时推进到终局，验证启动无 Game、游戏 View 先于 Game VM 释放、保留 Home 和 Difficulty、再次开始创建新 Game。集成测试通过真实 IoC 创建 Game，并覆盖会话初始化失败后留在首页且可重试。
 
 本阶段的远端 CI 结果待验证。
+
+### 棋盘、局内状态与方向输入验收记录
+
+2026-12-10 在 macOS arm64、Qt 6.8.3 下通过 Debug 构建、`all_qmllint` 和全部 6 项 CTest。离屏和原生 Cocoa 集成测试验证真实 QML 棋盘的焦点、方向键和 WASD 输入、吃食物加分、蛇身增长、分档最高分显示及终局返回。400 行模型通过 QAbstractItemModelTester 验证，并检查变化范围、cellType 角色和普通移动时无模型重置。输入测试覆盖自动重复、修饰键、无效方向、反向请求和同一步多次转向。
+
+暂停及结算覆盖层为下一步，远端 CI 与麒麟原生 GUI 验收仍待执行。
 
 ## 7. 本次文档依据与后续核对
 

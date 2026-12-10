@@ -10,7 +10,9 @@
 #endif
 
 #include <CaliburnMicroQt/ViewLocator.h>
+#include <QAbstractItemModelTester>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QPointer>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -85,7 +87,97 @@ private:
         QCOMPARE(shell->items().size(), 2);
         QCOMPARE(shell->activeItem(), game.data());
 
-        for (int i = 0; i < 10; ++i)
+        auto *boardHost = gameView->findChild<QQuickItem *>(QStringLiteral("boardHost"));
+        auto *statusHost = gameView->findChild<QQuickItem *>(QStringLiteral("gameStatusHost"));
+        QVERIFY(boardHost && statusHost);
+        QPointer<QQuickItem> boardView = boardHost->property("item").value<QQuickItem *>();
+        auto *statusView = statusHost->property("item").value<QQuickItem *>();
+        QVERIFY(boardView && statusView);
+        QCOMPARE(boardView->property("viewModel").value<snake::BoardViewModel *>(), game->board());
+        QCOMPARE(statusView->property("viewModel").value<snake::GameStatusViewModel *>(), game->status());
+        QCOMPARE(boardHost->width(), boardHost->height());
+
+        auto *model = game->board()->model();
+        QAbstractItemModelTester modelTester(model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QCOMPARE(model->rowCount(), 400);
+        QCOMPARE(model->rowCount(model->index(0)), 0);
+        QVERIFY(!model->data({}, snake::BoardCellModel::CellTypeRole).isValid());
+        QVERIFY(!model->data(model->index(0), Qt::DisplayRole).isValid());
+        const auto typeAt = [model](int x, int y) {
+            return model->index(y * 20 + x).data(snake::BoardCellModel::CellTypeRole).toInt();
+        };
+        using CellType = snake::GameEnumsQml::CellType;
+        QCOMPARE(typeAt(10, 10), static_cast<int>(CellType::Head));
+        QCOMPARE(typeAt(9, 10), static_cast<int>(CellType::Body));
+        QCOMPARE(typeAt(10, 9), static_cast<int>(CellType::Food));
+
+        auto *currentScore = statusView->findChild<QQuickItem *>(QStringLiteral("currentScore"));
+        auto *bestScore = statusView->findChild<QQuickItem *>(QStringLiteral("gameBestScore"));
+        auto *length = statusView->findChild<QQuickItem *>(QStringLiteral("snakeLength"));
+        QVERIFY(currentScore && bestScore && length);
+        QCOMPARE(currentScore->property("text").toString(), QStringLiteral("分数 0"));
+        QCOMPARE(bestScore->property("text").toString(), QStringLiteral("最高分 20"));
+        QCOMPARE(length->property("text").toString(), QStringLiteral("长度 3"));
+
+        QSignalSpy changes(model, &QAbstractItemModel::dataChanged);
+        QSignalSpy resets(model, &QAbstractItemModel::modelReset);
+        const auto cells = [model] {
+            QList<int> values;
+            for (int row = 0; row < model->rowCount(); ++row)
+                values.append(model->index(row).data(snake::BoardCellModel::CellTypeRole).toInt());
+            return values;
+        };
+        const auto initialCells = cells();
+        QTRY_VERIFY_WITH_TIMEOUT(boardView && boardView->hasActiveFocus(), 2000);
+        game->board()->turn(999);
+        QTest::keyClick(window, Qt::Key_Down, Qt::ShiftModifier);
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier, QString(), true);
+        QCoreApplication::sendEvent(window, &repeat);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTest::keyClick(window, Qt::Key_Up, Qt::KeypadModifier);
+        QTest::keyClick(window, Qt::Key_A);
+        QCOMPARE(session->snapshot().direction, snake::Direction::Right);
+        QCOMPARE(changes.size(), 0);
+
+        QVERIFY(clock->fire());
+        QCOMPARE(session->snapshot().snake.front(), (snake::Cell{10, 9}));
+        QCOMPARE(session->snapshot().direction, snake::Direction::Up);
+        QCOMPARE(typeAt(10, 9), static_cast<int>(CellType::Head));
+        QCOMPARE(typeAt(10, 10), static_cast<int>(CellType::Body));
+        QCOMPARE(typeAt(8, 10), static_cast<int>(CellType::Body));
+        QCOMPARE(currentScore->property("text").toString(), QStringLiteral("分数 10"));
+        QCOMPARE(length->property("text").toString(), QStringLiteral("长度 4"));
+
+        const auto movedCells = cells();
+        QList<int> changedRows;
+        for (int row = 0; row < model->rowCount(); ++row) {
+            if (initialCells[row] != movedCells[row])
+                changedRows.append(row);
+        }
+        QList<int> notifiedRows;
+        int previousEnd = -2;
+        for (const auto &change : changes) {
+            const int first = change[0].value<QModelIndex>().row();
+            const int last = change[1].value<QModelIndex>().row();
+            QVERIFY(first > previousEnd + 1);
+            QCOMPARE(change[2].value<QList<int>>(), QList<int>{snake::BoardCellModel::CellTypeRole});
+            for (int row = first; row <= last; ++row)
+                notifiedRows.append(row);
+            previousEnd = last;
+        }
+        QCOMPARE(notifiedRows, changedRows);
+        QCOMPARE(resets.size(), 0);
+
+        changes.clear();
+        model->applySnapshot(session->snapshot());
+        QCOMPARE(changes.size(), 0);
+        QTest::keyClick(window, Qt::Key_S);
+        QTest::keyClick(window, Qt::Key_A);
+        QVERIFY(clock->fire());
+        QCOMPARE(session->snapshot().snake.front(), (snake::Cell{9, 9}));
+        QCOMPARE(typeAt(8, 10), static_cast<int>(CellType::Empty));
+
+        for (int i = 0; session->state() == snake::SessionState::Running && i < 20; ++i)
             QVERIFY(clock->fire());
         QCOMPARE(session->state(), snake::SessionState::GameOver);
         QCOMPARE(status->property("text").toString(), QStringLiteral("本局结束"));
@@ -211,6 +303,10 @@ private slots:
             QVERIFY(!window->grabWindow().isNull());
 
         if (!restoredHome) {
+            if (!offscreen) {
+                window->requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(window, 2000));
+            }
             auto *start = homeView->findChild<QQuickItem *>(QStringLiteral("startGameButton"));
             QVERIFY(start && start->isEnabled());
             clickItem(start);
@@ -316,7 +412,7 @@ int main(int argc, char *argv[])
                 failOpening = false;
                 return count;
             }
-            return 0;
+            return 190;
         }));
     TestBootstrapper bootstrapper(app, session, settings, clock, missingRootView, restoredHome);
     QTimer::singleShot(15000, &app, [] { QCoreApplication::exit(2); });

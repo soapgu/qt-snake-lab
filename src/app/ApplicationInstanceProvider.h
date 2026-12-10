@@ -34,9 +34,22 @@ struct ctor_traits<snake::ShellViewModel>
 };
 
 template<>
-struct ctor_traits<snake::GameViewModel>
+struct ctor_traits<snake::BoardViewModel>
 {
     BOOST_DI_INJECT_TRAITS(snake::GameSessionService &, std::shared_ptr<IWindowManager>);
+};
+
+template<>
+struct ctor_traits<snake::GameStatusViewModel>
+{
+    BOOST_DI_INJECT_TRAITS(snake::GameSessionService &, snake::SettingsService &);
+};
+
+template<>
+struct ctor_traits<snake::GameViewModel>
+{
+    BOOST_DI_INJECT_TRAITS(snake::GameSessionService &, std::shared_ptr<IWindowManager>,
+                           std::unique_ptr<snake::BoardViewModel>, std::unique_ptr<snake::GameStatusViewModel>);
 };
 
 } // namespace boost::di

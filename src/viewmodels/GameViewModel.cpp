@@ -8,17 +8,28 @@
 
 namespace snake {
 
-GameViewModel::GameViewModel(GameSessionService &session, std::shared_ptr<IWindowManager> windows)
-    : m_session(session), m_windows(std::move(windows)), m_state(session.state())
+GameViewModel::GameViewModel(GameSessionService &session, std::shared_ptr<IWindowManager> windows,
+                             std::unique_ptr<BoardViewModel> board, std::unique_ptr<GameStatusViewModel> status)
+    : m_session(session), m_windows(std::move(windows)), m_board(board.get()), m_status(status.get()),
+      m_state(session.state())
 {
-    if (!m_windows)
-        throw std::invalid_argument("游戏页需要窗口服务");
+    if (!m_windows || !m_board || !m_status || m_board->parent() || m_status->parent()
+        || m_board->thread() != thread() || m_status->thread() != thread())
+        throw std::invalid_argument("游戏页需要窗口服务和可接管的棋盘、局内状态模型");
+
+    m_board->setParent(this);
+    board.release();
+    m_status->setParent(this);
+    status.release();
 
     connect(&m_session, &GameSessionService::sessionChanged, this, [this] {
         if (setAndNotify(m_state, m_session.state(), &GameViewModel::statusTextChanged))
             emit canGoHomeChanged();
     });
-    connect(this, &ScreenViewModel::isActiveChanged, this, &GameViewModel::canGoHomeChanged);
+    connect(this, &ScreenViewModel::isActiveChanged, this, [this] {
+        m_board->setInteractionEnabled(isActive());
+        emit canGoHomeChanged();
+    });
     connect(m_windows.get(), &IWindowManager::busyChanged, this, &GameViewModel::canGoHomeChanged);
 }
 

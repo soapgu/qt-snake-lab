@@ -4,7 +4,7 @@
 
 本文维护目标文件、业务接口、通知、依赖和所有权；[Qt 实现方案](贪吃蛇Qt实现方案.md)维护接入步骤、行为与验收；[交互原型说明](贪吃蛇交互原型说明.md)保留原型事实和历史检查记录。
 
-**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心、会话、设置及测试。阶段 5 已接入业务运行依赖、首页难度、开局导航及终局返回。Game 的棋盘、覆盖层与确认接口仍为首版设计。
+**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心、会话、设置及测试。阶段 5 已接入业务运行依赖、首页难度、开局导航及终局返回。Game 已接入棋盘、局内状态和方向输入。暂停与结算覆盖层、确认接口仍为首版设计。
 
 FetchContent 默认固定 `v1.2.0`，对应提交 `5fe14bf76a459eaf0f14ae8c6944fa67806063d4`。当前项目仍处于设计阶段。
 
@@ -51,7 +51,7 @@ qt-snake-lab/
 
 ## 3. 业务文件
 
-阶段 3 已实现入口、AppBootstrapper、ApplicationInstanceProvider、Shell/Home VM 和两份对应 QML。阶段 4 已实现领域值类型、SnakeGame、会话、设置、Qt 计时和存储。阶段 5 已接入 Difficulty VM 和 View、最小 Game VM 和 View 以及开局和返回导航。其余文件按后续阶段实施，配对 .h/.cpp 在同一行列出。
+阶段 3 已实现入口、AppBootstrapper、ApplicationInstanceProvider、Shell/Home VM 和两份对应 QML。阶段 4 已实现领域值类型、SnakeGame、会话、设置、Qt 计时和存储。阶段 5 已接入 Difficulty、Game、Board 和 GameStatus 的 VM 与 View，以及 BoardCellModel 和开局返回导航。其余文件按后续阶段实施，配对 .h/.cpp 在同一行列出。
 
 ### 3.1 QML View 与主题
 
@@ -61,7 +61,7 @@ qt-snake-lab/
 | `qml/views/HomeView.qml` | Home VM、Difficulty 的 ViewHost、开始按钮及默认开始焦点 |
 | `qml/views/DifficultyView.qml` | 三档选择、间隔和最高分，显式调用 selectDifficulty |
 | `qml/views/GameView.qml` | Game VM、Board/Status/activeItem 的三个框架 ViewHost、游戏操作与空格/Esc |
-| `qml/views/BoardView.qml` | Board VM、400 格 Grid/Repeater、方向/WASD、棋盘焦点及无障碍说明 |
+| `qml/views/BoardView.qml` | Board VM、400 格 Grid/Repeater、方向/WASD、棋盘焦点及无障碍名称 |
 | `qml/views/GameStatusView.qml` | GameStatus VM，只读分数、长度、难度、间隔与最高分 |
 | `qml/views/PauseView.qml` | Pause VM、原因及继续/重开/返回按钮，默认继续焦点 |
 | `qml/views/ResultView.qml` | Result VM、失败/胜利和成绩、再玩/返回按钮，默认再玩焦点 |
@@ -237,10 +237,12 @@ Game 返回用例成功后通过 parentViewModel() 调用 Shell.returnFromGame(t
 
 ### 4.7 Game、Board 与 GameStatus
 
+当前已经接入棋盘与局内状态，Game 的暂停、结算覆盖层及确认接口随后续步骤实现。
+
 | 类型 | 构造依赖与持有 | 只读属性与操作 |
 | --- | --- | --- |
 | GameViewModel | 框架集合型 Conductor；GameSessionService&、shared_ptr<IWindowManager>、unique_ptr<BoardViewModel>、unique_ptr<GameStatusViewModel>、unique_ptr<PauseViewModel>、unique_ptr<ResultViewModel> | board/status（CONSTANT）；继承 activeItem 表示覆盖层；canPauseGame/canResumeGame/canTogglePauseGame/canRestartGame/canGoHome/canPauseForWindowInactive |
-| BoardViewModel | 框架 ViewModelBase；GameSessionService&、shared_ptr<IWindowManager>；持有 BoardCellModel | model（CONSTANT）、direction、description、canTurn；Q_INVOKABLE void turn(int) |
+| BoardViewModel | 框架 ViewModelBase；GameSessionService&、shared_ptr<IWindowManager>；持有 BoardCellModel | model（CONSTANT）、direction、canTurn；Q_INVOKABLE void turn(int) |
 | GameStatusViewModel | 框架 ViewModelBase；GameSessionService&、SettingsService& | score/bestScore/snakeLength/intervalMs、difficulty、difficultyName |
 
 Game 集合接管 Pause/Result，固定 QObject 子树接管 Board/Status，不另造 overlay Conductor 对象。覆盖 `QObject *determineNextItemToActivate(const QList<QObject*>&, int)` 返回 nullptr，让 Running/Ready 时 activateItem(nullptr) 清空选择；Paused 选择 Pause，GameOver/Won 选择 Result。切换普通停用旧覆盖层并保留两个 VM，不 closeItem 暂停或结算项。生命周期重写调用框架集合基类传播激活/停用，不能只切换指针遗漏生命周期。
@@ -257,7 +259,7 @@ Game QML 操作均要求 isActive、无 interactionPending、服务不忙；paus
 
 构造/initialize/activate 不自动开始会话。Game 激活时按已提交会话刷新投影及选择，停用禁用 Board、使旧确认失效并传播集合生命周期，不把普通停用当作会话清理。退出由框架清理窗口和根 VM，入口会话析构最终取消调度且不结算放弃局。Game 析构不得修改共享会话，避免旧实例延迟释放时影响后来开始的新局。
 
-Board 订阅 sessionChanged，提交模型投影、已提交 direction 及中文 description；请求 turn 严格检查枚举再调用会话，拒绝不重置时钟。Status 订阅 sessionChanged 与匹配难度的 highScoreChanged，Ready 时分数/长度为 0。展示缓存不复制规则。
+Board 订阅 sessionChanged，提交模型投影和已提交的 direction；请求 turn 严格检查枚举再调用会话，拒绝不重置时钟。Status 订阅 sessionChanged 与匹配难度的 highScoreChanged，Ready 时分数/长度为 0。展示缓存不复制规则。
 
 ### 4.8 Pause、Result 与业务确认续接
 
@@ -402,7 +404,7 @@ FakeWindowManager 不负责证明真实窗口/焦点；这部分通过真实框�
 | `tests/cpp/TestNavigation.cpp` | 创建或开局失败时保留 Home 并可重试、重复开始、Game 空/Pause/Result 选择、Home VM 保留、返回后 Game 回收与再次创建；核对真实 void 请求和通知 |
 | `tests/cpp/TestGameConfirmation.cpp` | 先暂停、锁覆盖结果交付、接受/取消/nullopt/异常、重复请求、停用/销毁与旧代次结果隔离 |
 | `tests/cpp/TestPresentation.cpp` | 属性/条件通知、方向校验、Pause/Result 意图、按终局难度更新成绩、BoardCellModel 数据与通知 |
-| `tests/cpp/TestFrameworkIntegration.cpp` | 阶段 3 已覆盖生产 Bootstrapper 与 Provider、静态资源、typed Shell/Home/Difficulty 注入、共享窗口服务、View 先于 VM 释放及退出或失败后解绑 IoC，并验证三档难度切换和重启恢复。开局与导航用例已覆盖 Game 按需创建、终局返回、View 与 VM 的释放顺序和失败后重试。 |
+| `tests/cpp/TestFrameworkIntegration.cpp` | 阶段 3 已覆盖生产 Bootstrapper 与 Provider、静态资源、typed Shell/Home/Difficulty 注入、共享窗口服务、View 先于 VM 释放及退出或失败后解绑 IoC，并验证三档难度切换和重启恢复。开局与导航用例已覆盖 Game 按需创建、终局返回、View 与 VM 的释放顺序和失败后重试。棋盘用例已覆盖真实 QML 输入、计分、400 行及范围通知。 |
 | `tests/qml/tst_game_flow.qml` | 实际首页/游戏/覆盖层、按钮与 enabled、键盘传播/重复过滤、暂停/结算/确认后焦点及旧页面无悬挂绑定 |
 
 只测试业务对框架的使用，不新增项目内通用生命周期、动作绑定、视图注册器或弹窗服务的单元测试。模型使用 QAbstractItemModelTester 和 QSignalSpy；会话/VM 使用真实 SettingsService 与隔离存储。Qt Quick 集成测试通过会话/手动时钟推进终局，不直写 VM 伪造业务结果。
