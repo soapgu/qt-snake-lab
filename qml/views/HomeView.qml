@@ -27,5 +27,13 @@ Item {
             Layout.preferredHeight: item ? item.implicitHeight : 0
             model: root.viewModel.difficulty
         }
+
+        Button {
+            objectName: "startGameButton"
+            Layout.fillWidth: true
+            text: qsTr("开始游戏")
+            enabled: root.viewModel.canStartGame
+            onClicked: root.viewModel.startGame()
+        }
     }
 }

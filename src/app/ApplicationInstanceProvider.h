@@ -23,13 +23,20 @@ struct ctor_traits<snake::DifficultyViewModel>
 template<>
 struct ctor_traits<snake::HomeViewModel>
 {
-    BOOST_DI_INJECT_TRAITS(std::shared_ptr<IWindowManager>, std::unique_ptr<snake::DifficultyViewModel>);
+    BOOST_DI_INJECT_TRAITS(snake::GameSessionService &, std::shared_ptr<IWindowManager>,
+                           std::unique_ptr<snake::DifficultyViewModel>);
 };
 
 template<>
 struct ctor_traits<snake::ShellViewModel>
 {
     BOOST_DI_INJECT_TRAITS(std::unique_ptr<snake::HomeViewModel>);
+};
+
+template<>
+struct ctor_traits<snake::GameViewModel>
+{
+    BOOST_DI_INJECT_TRAITS(snake::GameSessionService &, std::shared_ptr<IWindowManager>);
 };
 
 } // namespace boost::di

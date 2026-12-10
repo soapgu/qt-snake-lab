@@ -46,6 +46,7 @@ target_include_directories(SnakeBoostDI SYSTEM INTERFACE third_party/boost-di/in
 set_source_files_properties(qml/views/ShellView.qml PROPERTIES QT_RESOURCE_ALIAS views/ShellView.qml)
 set_source_files_properties(qml/views/HomeView.qml PROPERTIES QT_RESOURCE_ALIAS views/HomeView.qml)
 set_source_files_properties(qml/views/DifficultyView.qml PROPERTIES QT_RESOURCE_ALIAS views/DifficultyView.qml)
+set_source_files_properties(qml/views/GameView.qml PROPERTIES QT_RESOURCE_ALIAS views/GameView.qml)
 qt_add_qml_module(QtSnakeLabModule
     STATIC
     URI QtSnakeLab
@@ -57,10 +58,11 @@ qt_add_qml_module(QtSnakeLabModule
         src/viewmodels/HomeViewModel.h src/viewmodels/HomeViewModel.cpp
         src/viewmodels/ShellViewModel.h src/viewmodels/ShellViewModel.cpp
         src/viewmodels/DifficultyViewModel.h src/viewmodels/DifficultyViewModel.cpp
-    QML_FILES qml/views/ShellView.qml qml/views/HomeView.qml qml/views/DifficultyView.qml
+        src/viewmodels/GameViewModel.h src/viewmodels/GameViewModel.cpp
+    QML_FILES qml/views/ShellView.qml qml/views/HomeView.qml qml/views/DifficultyView.qml qml/views/GameView.qml
 )
-target_include_directories(QtSnakeLabModule PUBLIC src/viewmodels)
-target_link_libraries(QtSnakeLabModule PUBLIC Caliburn::MicroQt SnakeApplication PRIVATE Qt6::Quick Qt6::QuickControls2)
+target_include_directories(QtSnakeLabModule PUBLIC src/viewmodels PRIVATE src/app)
+target_link_libraries(QtSnakeLabModule PUBLIC Caliburn::MicroQt SnakeApplication PRIVATE SnakeBoostDI Qt6::Quick Qt6::QuickControls2)
 
 add_library(SnakeComposition STATIC src/app/AppBootstrapper.cpp src/app/AppBootstrapper.h
     src/app/ApplicationInstanceProvider.h)

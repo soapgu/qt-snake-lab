@@ -1,7 +1,10 @@
 #pragma once
 
+#include "GameViewModel.h"
 #include "HomeViewModel.h"
+
 #include <CaliburnMicroQt/Conductor.h>
+#include <QPointer>
 #include <memory>
 
 namespace snake {
@@ -16,6 +19,16 @@ public:
     explicit ShellViewModel(std::unique_ptr<HomeViewModel> home);
 
     Q_INVOKABLE void closeWindow() { tryClose(); }
+
+    void startGame();
+    void returnFromGame(GameViewModel *game);
+
+private:
+    void showHomeAndCloseGame(GameViewModel *game);
+
+    HomeViewModel *m_home;
+    QPointer<GameViewModel> m_game;
+    bool m_starting = false;
 };
 
 } // namespace snake

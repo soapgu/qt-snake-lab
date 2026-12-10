@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="930" viewBox="0 0 1440 930" role="img" aria-labelledby="title desc">
-<title id="title">首页装配 · 从根窗口到难度子区域</title><desc id="desc">Shell 根窗口内的 ViewHost 加载 HomeView，首页的子宿主加载 DifficultyView。开始按钮调用 Home.startGame，Shell 调用创建回调，由框架 IoC 创建 Game，成功开始后切换页面。</desc>
+<title id="title">首页装配 · 从根窗口到难度子区域</title><desc id="desc">Shell 根窗口内的 ViewHost 加载 HomeView，首页的子宿主加载 DifficultyView。开始按钮调用 Home.startGame，Shell 直接通过 IoC 创建 Game，成功开始后切换页面。</desc>
 <style>text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#202735}.code{font-family:ui-monospace,Menlo,"Noto Sans Mono",monospace}.muted{fill:#657080}.white{fill:#f5f8fa}.dim{fill:#acbac7}.green{fill:#80e2a3}.teal{fill:#198677}.gold{fill:#e6b85c}</style>
 <defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="#198677"/></marker></defs>
 <rect x="0" y="0" width="1440" height="930" rx="0" fill="#fff" stroke="none"/>
@@ -62,7 +62,7 @@
 <text x="978" y="685" font-size="19" class="muted" text-anchor="start">操作：selectDifficulty(int)。</text>
 <text x="978" y="713" font-size="19" class="muted" text-anchor="start">原生按钮显式绑定业务 canXxx。</text>
 <rect x="28" y="783" width="1384" height="60" rx="10" fill="#eef7f3" stroke="#cfe5dc"/>
-<text x="50" y="820" font-size="21" class="teal" text-anchor="start">开始按钮 → Home.startGame() → Shell 调用创建回调 → IoC 创建 Game → beginSession() 成功 → 选择 Game</text>
+<text x="50" y="820" font-size="21" class="teal" text-anchor="start">开始按钮 → Home.startGame() → Shell 通过 IoC 创建 Game → beginSession() 成功 → 选择 Game</text>
 <text x="28" y="872" font-size="19" class="muted" text-anchor="start">启动仅创建 Shell / Home / Difficulty；离开首页保留 Home VM，返回时由 ViewHost 重建 Home View。</text>
 <text x="28" y="900" font-size="19" class="muted" text-anchor="start">图片是目标页面与装配位置示意，不是 Qt 运行截图。示例最高分不代表已保存记录。</text>
 </svg>

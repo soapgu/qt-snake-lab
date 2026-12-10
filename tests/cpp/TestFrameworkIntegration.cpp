@@ -2,7 +2,7 @@
 #include "DifficultyViewModel.h"
 #include "GameSessionService.h"
 #include "QSettingsStore.h"
-#include "QtTickSource.h"
+#include "../support/ManualTickSource.h"
 #include "SettingsService.h"
 // moc 只处理测试槽，无需解析 Boost.Ext.DI 模板。
 #ifndef Q_MOC_RUN
@@ -43,6 +43,7 @@ class StartupTests final : public QObject
 public:
     snake::GameSessionService *session = nullptr;
     bool restoredHome = false;
+    snake::ManualTickSource *clock = nullptr;
     QPointer<snake::DifficultyViewModel> difficulty;
     QPointer<QQuickWindow> window;
     QPointer<QQuickItem> homeView;
@@ -51,6 +52,61 @@ public:
     std::weak_ptr<IWindowManager> windowService;
     bool shellViewReleasedBeforeModel = false;
     bool homeViewReleasedBeforeModel = false;
+
+private:
+    void clickItem(QQuickItem *item)
+    {
+        const auto center = QPointF(item->width() / 2, item->height() / 2);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, item->mapToScene(center).toPoint());
+    }
+
+    void startAndReturn(QQuickItem *host)
+    {
+        auto *start = homeView->findChild<QQuickItem *>(QStringLiteral("startGameButton"));
+        QVERIFY(start && start->isEnabled());
+        const auto *originalHome = home.data();
+        const auto *originalDifficulty = difficulty.data();
+        clickItem(start);
+        QTRY_COMPARE(session->state(), snake::SessionState::Running);
+        QPointer<snake::GameViewModel> game = qobject_cast<snake::GameViewModel *>(shell->activeItem());
+        QVERIFY(game && game->isActive());
+        QCOMPARE(game->parentViewModel(), shell.data());
+        QCOMPARE(shell->items().size(), 2);
+        QTRY_VERIFY(!homeView);
+        QPointer<QQuickItem> gameView = host->property("item").value<QQuickItem *>();
+        QVERIFY(gameView);
+        QCOMPARE(gameView->property("viewModel").value<snake::GameViewModel *>(), game.data());
+        auto *status = gameView->findChild<QQuickItem *>(QStringLiteral("gameStatus"));
+        auto *back = gameView->findChild<QQuickItem *>(QStringLiteral("returnHomeButton"));
+        QVERIFY(status && back);
+        QCOMPARE(status->property("text").toString(), QStringLiteral("游戏进行中"));
+        QVERIFY(!back->isEnabled());
+        home->startGame();
+        QCOMPARE(shell->items().size(), 2);
+        QCOMPARE(shell->activeItem(), game.data());
+
+        for (int i = 0; i < 10; ++i)
+            QVERIFY(clock->fire());
+        QCOMPARE(session->state(), snake::SessionState::GameOver);
+        QCOMPARE(status->property("text").toString(), QStringLiteral("本局结束"));
+        QVERIFY(back->isEnabled());
+
+        bool viewReleasedBeforeGame = false;
+        QObject releaseCheck;
+        connect(gameView, &QObject::destroyed, &releaseCheck,
+                [&] { viewReleasedBeforeGame = !game.isNull(); });
+        clickItem(back);
+        QTRY_COMPARE(session->state(), snake::SessionState::Ready);
+        QTRY_VERIFY(!gameView && !game);
+        QVERIFY(viewReleasedBeforeGame);
+        QVERIFY(!clock->armed());
+        QCOMPARE(shell->items().size(), 1);
+        QCOMPARE(shell->activeItem(), originalHome);
+        QCOMPARE(home->difficulty(), originalDifficulty);
+        homeView = host->property("item").value<QQuickItem *>();
+        QVERIFY(homeView);
+        QCOMPARE(homeView->property("viewModel").value<snake::HomeViewModel *>(), home.data());
+    }
 
 private slots:
     void startupAndClose()
@@ -73,6 +129,7 @@ private slots:
         home = qobject_cast<snake::HomeViewModel *>(shell->activeItem());
         QVERIFY(home);
         QVERIFY(home->isInitialized() && home->isActive());
+        QCOMPARE(home->parentViewModel(), shell.data());
         QCOMPARE(QQmlEngine::objectOwnership(shell), QQmlEngine::CppOwnership);
         QCOMPARE(QQmlEngine::objectOwnership(home), QQmlEngine::CppOwnership);
         QCOMPARE(ViewLocator::viewUrl(shell), QUrl(QStringLiteral("qrc:/qt/qml/QtSnakeLab/views/ShellView.qml")));
@@ -153,6 +210,24 @@ private slots:
         if (!offscreen)
             QVERIFY(!window->grabWindow().isNull());
 
+        if (!restoredHome) {
+            auto *start = homeView->findChild<QQuickItem *>(QStringLiteral("startGameButton"));
+            QVERIFY(start && start->isEnabled());
+            clickItem(start);
+            QCOMPARE(session->state(), snake::SessionState::Ready);
+            QCOMPARE(shell->activeItem(), home.data());
+            QCOMPARE(shell->items().size(), 1);
+            QVERIFY(!clock->armed());
+            QVERIFY(start->isEnabled());
+
+            startAndReturn(host);
+            if (QTest::currentTestFailed())
+                return;
+            startAndReturn(host);
+            if (QTest::currentTestFailed())
+                return;
+        }
+
         connect(window, &QObject::destroyed, this, [this] {
             shellViewReleasedBeforeModel = !shell.isNull();
         });
@@ -163,8 +238,7 @@ private slots:
         auto *closeButton = window->findChild<QQuickItem *>(QStringLiteral("closeButton"));
         QVERIFY(closeButton);
         QVERIFY(closeButton->isVisible());
-        const auto center = QPointF(closeButton->width() / 2, closeButton->height() / 2);
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, closeButton->mapToScene(center).toPoint());
+        clickItem(closeButton);
         QTRY_VERIFY(!window || !window->isVisible());
     }
 };
@@ -173,10 +247,12 @@ class TestBootstrapper final : public snake::AppBootstrapper
 {
 public:
     TestBootstrapper(QGuiApplication &app, snake::GameSessionService &session,
-                     snake::SettingsService &settings, bool missingRootView, bool restoredHome)
+                     snake::SettingsService &settings, snake::ManualTickSource &clock,
+                     bool missingRootView, bool restoredHome)
         : AppBootstrapper(app, session, settings), m_missingRootView(missingRootView)
     {
         tests.session = &session;
+        tests.clock = &clock;
         tests.restoredHome = restoredHome;
     }
 
@@ -233,9 +309,16 @@ int main(int argc, char *argv[])
     }
     snake::SettingsService settings(store);
     settings.load();
-    snake::QtTickSource clock;
-    snake::GameSessionService session(settings, clock);
-    TestBootstrapper bootstrapper(app, session, settings, missingRootView, restoredHome);
+    snake::ManualTickSource clock;
+    snake::GameSessionService session(settings, clock, snake::SnakeGame(
+        [failOpening = !missingRootView && !restoredHome](std::size_t count) mutable -> std::size_t {
+            if (failOpening) {
+                failOpening = false;
+                return count;
+            }
+            return 0;
+        }));
+    TestBootstrapper bootstrapper(app, session, settings, clock, missingRootView, restoredHome);
     QTimer::singleShot(15000, &app, [] { QCoreApplication::exit(2); });
     const int result = bootstrapper.run();
 

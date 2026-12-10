@@ -8,7 +8,7 @@
 
 **2026-11-24 设计修订。** FetchContent 固定到 Caliburn.Micro.Qt `v1.2.0`。框架负责 Provider 的绑定、窗口服务解析与退出解绑，应用使用 Boost.Ext.DI v1.3.2 绑定业务依赖。Shell 和按需创建的 Game 共用同一个 Provider，确认继续使用框架内置独立模态窗口。
 
-「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。「规则核心」已实现纯 C++ 领域库及规则测试。「会话与设置」已实现状态机、单次计时、设置服务、持久化与测试。「业务装配与首页难度」已接入入口、Provider 和首页。后续章节继续描述首版目标，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
+「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。「规则核心」已实现纯 C++ 领域库及规则测试。「会话与设置」已实现状态机、单次计时、设置服务、持久化与测试。「业务装配与首页难度」已接入入口、Provider 和首页。「开局与页面导航」已接入开始游戏、简版游戏页及终局返回。后续章节继续描述首版目标，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
 
 ## 2. 框架接入与应用边界
 
@@ -66,7 +66,7 @@ cmake --build build/debug
 | 启动与视图 | BootstrapperBase、ViewLocator、ViewHost | AppBootstrapper、业务搜索根、typed View、资源别名 |
 | 确认窗口 | IWindowManager、ConfirmationRequest、ConfirmActionViewModel 和内置 View | 确认文案、Game 交互锁、异步业务续接与失效检查 |
 | 输入与操作 | 使用 Qt 原生属性绑定和 Keys | 显式 enabled/onClicked、键盘识别、焦点和业务前置检查 |
-| 装配 | `IInstanceProvider`、`InstanceProvider<Injector>`、`TypedIoC<Provider>`、Bootstrapper 绑定与解绑 | Boost.Ext.DI 绑定、显式 Shell 根工厂、Game 创建回调 |
+| 装配 | `IInstanceProvider`、`InstanceProvider<Injector>`、`TypedIoC<Provider>`、Bootstrapper 绑定与解绑 | Boost.Ext.DI 绑定、显式 Shell 根工厂、按需创建 Game |
 
 **迁移说明（旧设计已废弃）**：项目不再新增 `src/viewmodels/mvvm/`、`qml/mvvm/`，不实现 ViewRegistry、ActionBinding、ActionButton、KeyActionBinding、IDialogService、DialogService、DialogHost 或业务自己的 ConfirmAction VM/View。旧 `removeItem()`、`cancelFor()`、固定九对视图注册和手工根引擎装配契约撤销。业务操作使用显式 QML 绑定。
 
@@ -79,7 +79,7 @@ main：QGuiApplication → 业务运行依赖 → AppBootstrapper.run()
 AppBootstrapper.configure：配置业务视图搜索根、安装 Provider、登记 Shell 根工厂
 框架：绑定 IoC → 从 Provider 取得窗口服务 → 调用根工厂 → 显示根窗口
 根工厂：IoC::Create<ShellViewModel>() → Home → Difficulty
-开始游戏：Shell 调用注入的 CreateGameViewModel → IoC::Create<GameViewModel>()
+开始游戏：Shell → IoC::Create<GameViewModel>()
 ShellViewModel：框架 Collection.OneActive，Home 常驻、Game 按需创建
   ├─ HomeViewModel → HomeView.qml
   │   └─ DifficultyViewModel → DifficultyView.qml
@@ -95,7 +95,7 @@ GameSessionService → SnakeGame + ITickSource + SettingsService → ISettingsSt
 
 Shell 只管理 Home/Game，Game 的集合只管理 Pause/Result；Board/Status 为其固定 QObject 子对象。Game 重写 `determineNextItemToActivate(const QList<QObject*>&, int)` 并返回 nullptr，让 `activateItem(nullptr)` 真正清空覆盖层；不能套用集合默认“空项选择相邻成员”的行为。Running/Ready 选择空，Paused 选择 Pause，GameOver/Won 选择 Result。页面与覆盖层选择由 C++ 完成，QML 不根据会话枚举导航。
 
-ViewHost 切换时重建 View，保留的只是 VM。每个业务 View 只有一个 `required property XxxViewModel viewModel`，父 View 用框架 ViewHost 装配子 VM。同级 VM 的具名意图在父 VM 的 C++ 连接中处理；规则、会话和 Screen 活动状态分别负责自己的事实。
+ViewHost 切换时重建 View，保留的只是 VM。每个业务 View 只有一个 `required property XxxViewModel viewModel`，父 View 用框架 ViewHost 装配子 VM。首页和游戏页通过框架逻辑父级 parentViewModel() 调用 Shell 的导航方法。Pause 和 Result 的操作由 Game 处理。
 
 ### 3.2 Bootstrapper 与框架 IoC
 
@@ -116,14 +116,16 @@ return registerRootFactory<ShellViewModel>([](std::shared_ptr<IWindowManager>) {
 
 应用的 `InstanceProvider<Injector>` 移入唯一的 Boost.Ext.DI 注入器。其绑定借用入口的 GameSessionService 与 SettingsService，并保存一个显式构造的 `std::shared_ptr<IWindowManager>`（实际对象为无 QObject 父对象、在 GUI 线程创建的框架 WindowManager）。Bootstrapper 从 Provider 取得该对象，Home/Difficulty/Game/Board 通过构造注入取得同一对象。会话、设置和窗口服务按应用运行共享，八个业务 VM 均以 `unique_ptr` 构造并转交所有权。
 
-Shell 通过构造函数接收 `CreateGameViewModel`（`std::function<std::unique_ptr<GameViewModel>()>`）。生产绑定是装配层的无捕获回调，每次进入新建的游戏页面时调用 `IoC::Create<GameViewModel>()`，递归构造 Board/Status/Pause/Result。回调不持有 Provider、注入器或 Shell，VM 通过显式依赖完成业务与测试替换。Boost.Ext.DI v1.3.2 单头文件与许可证由应用维护，`SnakeBoostDI` 只供装配层与相关测试使用。外部 `ctor_traits` 声明实际的构造依赖。
+Shell 在开局时直接调用 `IoC::Create<GameViewModel>()`。后续接入 Board/Status/Pause/Result 时由同一 Provider 递归构造。外部 `ctor_traits` 声明实际构造依赖，`SnakeBoostDI` 是调用该 IoC 接口的目标及相关测试的私有依赖。
 
 ### 3.3 开始、返回与释放
 
+当前实现已支持开局和终局返回。最小 Game View 显示会话状态，运行中的重开和返回随完整交互接入。
+
 1. 启动只创建 Shell/Home/Difficulty。Shell 登记并选择 Home，框架显示根窗口时激活 Shell，再由集合基类传播到 Home。
-2. Home.startGame 复核活动、Ready 和窗口服务不忙后发意图。Shell 检查首页仍活动、无 Game/在途开始，用作用域标记拒绝重复请求。Shell 调用创建回调并初始化候选，`addItem(std::move(candidate))` 成功接管但不选中，再调用 Game.beginSession，开始成功才选择 Game。创建返回空或抛异常时记录诊断并保留首页与 Ready 状态，异常在 C++ 意图处理边界收敛。接管或开始失败同样保留首页，已接管候选通过 closeItem 清理，未接管候选由 unique_ptr 释放。
-3. 框架 `activateItem`、`deactivateItem`、`closeItem` 为 void 请求，不能按旧 bool 返回值判断成功。使用 activeItem、activationProcessed、成员与生命周期通知确认结果；不得在通知或生命周期钩子中重入修改集合。意外激活失败的收尾在调用栈退出后停止并清理已开始会话、关闭候选，记录诊断。
-4. 返回用例成功清理到 Ready 后，Game 发 homeRequested。Shell 仅接受当前活动 Game 的意图，选择 Home，再对旧 Game 调用 closeItem；默认关闭策略允许业务页面关闭，本项目不添加第二轮离页确认。清除当前 Game 访问指针后不复用旧对象，不同步删除信号发送者。
+2. Home.startGame 通过 parentViewModel() 调用 Shell.startGame。Shell 检查首页仍活动、会话 Ready、窗口服务不忙且无 Game 或在途开始，用作用域标记拒绝重复请求。Shell 通过 IoC 创建并初始化候选，`addItem(std::move(candidate))` 成功接管但不选中，再调用 Game.beginSession，开始成功才选择 Game。创建返回空或抛异常时记录诊断并保留首页与 Ready 状态，异常在 C++ 意图处理边界收敛。接管或开始失败同样保留首页，已接管候选通过 closeItem 清理，未接管候选由 unique_ptr 释放。
+3. 框架 `activateItem`、`deactivateItem`、`closeItem` 为 void 请求，不能按旧 bool 返回值判断成功。使用 activeItem、activationProcessed、成员与生命周期通知确认结果；不得在通知或生命周期钩子中重入修改集合。激活失败时，在同步激活调用结束后记录诊断、回滚会话并关闭候选。
+4. 返回用例成功清理到 Ready 后，Game 通过 parentViewModel() 调用 Shell.returnFromGame(this)。Shell 只接受当前活动 Game 的返回请求，选择 Home，再对旧 Game 调用 closeItem；默认关闭策略允许业务页面关闭，本项目不添加第二轮离页确认。清除当前 Game 访问指针后不复用旧对象，由框架延后回收。
 5. 暂停、结算、再玩保留同一 Game 及其子 VM。成功返回后框架协调旧 View 卸载、成员退出和 VM 延迟回收；再次开始创建新 Game。切回 Home 会重建 Home View，其 Difficulty VM 和设置数据仍保留。
 
 集合项交给框架 unique_ptr 接管；Home 的 Difficulty、Game 的 Board/Status、Board 的模型通过 QObject 父树持有，转交后不再由 unique_ptr 同时管理。框架负责 Conductor 成员的 CppOwnership 与逻辑 Parent；固定子对象的 QObject parent 不等于逻辑 Parent。业务只保存必要的 QPointer/借用引用，不自建回收协调器。
@@ -255,7 +257,7 @@ ViewHost 提供 FocusScope 和加载，不自动驱动 VM 生命周期，也没�
 | 规则核心（已实现） | 值类型、SnakeGame、固定随机输入及测试 | 初始化、转向限制、增长、碰撞、尾格、食物、满格与终局重复推进；规则库不链接 Qt |
 | 会话与设置（已实现） | 单次计时、SettingsService、QSettingsStore、会话与替身 | 五状态、取消调度、暂停恢复、结算一次、精确通知、严格解码和保存失败恢复；测试隔离用户设置 |
 | 业务装配与首页难度（已实现） | 在入口创建并加载设置服务，装配计时源、会话和 Provider。接入现有 Shell/Home 与新增的 Difficulty VM、View。 | 启动只装配 Shell、Home 和 Difficulty。首页能切换三档难度、显示对应最高分，重启后恢复所选难度。框架与业务使用同一窗口服务。 |
-| 开局与页面导航 | 增加 Home 开始意图、Shell 的 Game 创建回调，以及最小 Game VM/View。先创建并接管 Game，再启动会话，成功后显示游戏页。 | 开始时才创建 Game。创建、接管或开局失败时保留首页和 `Ready` 状态，可再次开始。通过集成测试验证基本返回、旧页面回收以及再次开始创建新实例。 |
+| 开局与页面导航（已实现） | 接通 Home 的开始操作、Shell 通过 IoC 按需创建 Game，以及最小 Game VM/View。先创建并接管 Game，再启动会话，成功后显示游戏页。 | 开始时才创建 Game。创建、接管或开局失败时保留首页和 `Ready` 状态，可再次开始。通过集成测试验证基本返回、旧页面回收以及再次开始创建新实例。 |
 | 棋盘、局内状态与方向输入 | 接入 Board、GameStatus 和 `BoardCellModel`，显示蛇、食物、本局分数与最高分，接通方向键和 WASD。 | 400 格模型随真实会话更新，覆盖移动、吃食物、计分和模型变化通知。方向输入遵循现有转向限制。 |
 | 暂停与结算覆盖层 | 接入 Pause、Result，由 Game 根据会话状态选择覆盖层。接通暂停、继续与终局后的再玩和返回。 | 运行时覆盖层为空，暂停和终局各显示对应 View。暂停、继续和再玩保留同一 Game，终局返回首页后再次开始创建新 Game。 |
 | 完整交互与释放 | 接入未结束局重开或返回时的内置模态确认、交互锁、焦点与主题。 | 验证接受、取消、空结果和异常，隔离重复请求与旧结果。确认返回后先释放 View，再回收 VM，下次开始创建新 Game。 |
@@ -291,7 +293,13 @@ macOS 与通用 Linux 的 GitHub Actions 工作流已定义，远端运行结果
 
 在 macOS arm64、Qt 6.8.3 上通过 Debug 构建、`all_qmllint` 和全部 6 项 CTest。首页集成测试在离屏和 Cocoa 下通过。测试通过键盘切换三档难度并核对对应最高分、共享窗口服务、Difficulty View 的 typed 注入和对象释放。测试关闭后使用同一份临时 INI 启动新进程，核对选中难度和成绩恢复。
 
-开局与页面导航为下一步。本轮远端 CI 结果待验证。
+该阶段的远端 CI 结果待验证。
+
+### 开局与页面导航验收记录
+
+2026-12-10 在 macOS arm64、Qt 6.8.3 下通过 Debug 构建、`all_qmllint` 和全部 6 项 CTest。框架集成测试经实际 QML 按钮开始与返回，使用手动计时推进到终局，验证启动无 Game、游戏 View 先于 Game VM 释放、保留 Home 和 Difficulty、再次开始创建新 Game。集成测试通过真实 IoC 创建 Game，并覆盖会话初始化失败后留在首页且可重试。
+
+本阶段的远端 CI 结果待验证。
 
 ## 7. 本次文档依据与后续核对
 
