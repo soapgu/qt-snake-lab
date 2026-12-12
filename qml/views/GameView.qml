@@ -4,23 +4,36 @@ import QtQuick.Layouts
 import Caliburn.Micro.Qt 1.0
 import QtSnakeLab 1.0
 
-Item {
+FocusScope {
     id: root
     required property GameViewModel viewModel
+    focus: true
 
     readonly property bool wide: width >= 700
-    readonly property int inset: 24
+    readonly property int inset: Theme.pageInset
     readonly property int panelWidth: 176
     readonly property real boardSize: Math.max(0, Math.floor(Math.min(
         width - 2 * inset - (wide ? panelWidth + inset : 0),
         height - 2 * inset
     ) / viewModel.board.model.columns) * viewModel.board.model.columns)
 
+    readonly property Item overlayFocusTarget: (overlayHost.item as PauseView)?.defaultFocusItem
+                                               ?? (overlayHost.item as ResultView)?.defaultFocusItem
+                                               ?? null
     readonly property Item focusTarget: root.Window.window && root.Window.window.active
-                                        ? (overlayHost.item || (root.viewModel.board.canTurn ? boardHost.item : null))
+                                        && !viewModel.interactionBlocked
+                                        ? (overlayHost.item ? overlayFocusTarget
+                                                            : (viewModel.board.canTurn ? boardHost.item : null))
                                         : null
 
     onFocusTargetChanged: {
+        if (focusTarget) {
+            focusTarget.forceActiveFocus()
+            Qt.callLater(restoreFocus)
+        }
+    }
+
+    function restoreFocus() {
         if (focusTarget)
             focusTarget.forceActiveFocus()
     }
@@ -61,7 +74,7 @@ Item {
                     id: boardHost
                     objectName: "boardHost"
                     anchors.fill: parent
-                    focus: true
+                    focus: overlayHost.item === null
                     model: root.viewModel.board
                 }
 
@@ -70,6 +83,8 @@ Item {
                     objectName: "overlayHost"
                     anchors.fill: parent
                     visible: item !== null
+                    focus: item !== null
+                    enabled: !root.viewModel.interactionBlocked
                     model: root.viewModel.activeItem
                 }
             }
@@ -77,7 +92,7 @@ Item {
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop
                 Layout.preferredWidth: root.panelWidth
-                spacing: 16
+                spacing: Theme.spacing
 
                 ViewHost {
                     objectName: "gameStatusHost"
@@ -91,6 +106,22 @@ Item {
                     text: qsTr("暂停")
                     enabled: root.viewModel.canPauseGame
                     onClicked: root.viewModel.pauseGame()
+                }
+
+                Button {
+                    objectName: "runningRestartGameButton"
+                    text: qsTr("重新开始")
+                    visible: root.viewModel.activeItem === null
+                    enabled: root.viewModel.canRequestConfirmation
+                    onClicked: root.viewModel.restartGame()
+                }
+
+                Button {
+                    objectName: "runningReturnHomeButton"
+                    text: qsTr("返回首页")
+                    visible: root.viewModel.activeItem === null
+                    enabled: root.viewModel.canRequestConfirmation
+                    onClicked: root.viewModel.goHome()
                 }
             }
         }

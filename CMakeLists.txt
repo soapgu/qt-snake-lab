@@ -51,6 +51,7 @@ set_source_files_properties(qml/views/BoardView.qml PROPERTIES QT_RESOURCE_ALIAS
 set_source_files_properties(qml/views/GameStatusView.qml PROPERTIES QT_RESOURCE_ALIAS views/GameStatusView.qml)
 set_source_files_properties(qml/views/PauseView.qml PROPERTIES QT_RESOURCE_ALIAS views/PauseView.qml)
 set_source_files_properties(qml/views/ResultView.qml PROPERTIES QT_RESOURCE_ALIAS views/ResultView.qml)
+set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Theme.qml)
 qt_add_qml_module(QtSnakeLabModule
     STATIC
     URI QtSnakeLab
@@ -70,6 +71,7 @@ qt_add_qml_module(QtSnakeLabModule
         src/viewmodels/PauseViewModel.h src/viewmodels/PauseViewModel.cpp
         src/viewmodels/ResultViewModel.h src/viewmodels/ResultViewModel.cpp
     QML_FILES
+        qml/theme/Theme.qml
         qml/views/ShellView.qml qml/views/HomeView.qml qml/views/DifficultyView.qml
         qml/views/GameView.qml qml/views/BoardView.qml qml/views/GameStatusView.qml
         qml/views/PauseView.qml qml/views/ResultView.qml

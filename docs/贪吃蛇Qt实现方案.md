@@ -8,7 +8,7 @@
 
 **2026-11-24 设计修订。** FetchContent 固定到 Caliburn.Micro.Qt `v1.2.0`。框架负责 Provider 的绑定、窗口服务解析与退出解绑，应用使用 Boost.Ext.DI v1.3.2 绑定业务依赖。Shell 和按需创建的 Game 共用同一个 Provider，确认继续使用框架内置独立模态窗口。
 
-「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。「规则核心」已实现纯 C++ 领域库及规则测试。「会话与设置」已实现状态机、单次计时、设置服务、持久化与测试。「业务装配与首页难度」已接入入口、Provider 和首页。「开局与页面导航」已接入开始游戏、简版游戏页及终局返回。「棋盘、局内状态与方向输入」已接入真实棋盘与键盘操作。「暂停与结算覆盖层」已接入暂停、继续、终局再玩和返回。后续章节继续描述首版目标，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
+「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。「规则核心」已实现纯 C++ 领域库及规则测试。「会话与设置」已实现状态机、单次计时、设置服务、持久化与测试。「业务装配与首页难度」已接入入口、Provider 和首页。「开局与页面导航」已接入开始游戏、简版游戏页及终局返回。「棋盘、局内状态与方向输入」已接入真实棋盘与键盘操作。「暂停与结算覆盖层」已接入暂停、继续、终局再玩和返回。「完整交互与释放」已接入未结束局确认、失焦暂停、焦点恢复和主题。后续章节描述实现与交付验收，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
 
 ## 2. 框架接入与应用边界
 
@@ -120,7 +120,7 @@ Shell 在开局时直接调用 `IoC::Create<GameViewModel>()`。后续接入 Boa
 
 ### 3.3 开始、返回与释放
 
-当前实现已支持开局和终局返回。Game View 已显示棋盘、局内状态、暂停和结算覆盖层。未结束局的重开和返回随完整交互接入。
+当前实现已支持开局和终局返回。Game View 已显示棋盘、局内状态、暂停和结算覆盖层。未结束局的重开和返回通过框架内置确认窗口执行。
 
 1. 启动只创建 Shell/Home/Difficulty。Shell 登记并选择 Home，框架显示根窗口时激活 Shell，再由集合基类传播到 Home。
 2. Home.startGame 通过 parentViewModel() 调用 Shell.startGame。Shell 检查首页仍活动、会话 Ready、窗口服务不忙且无 Game 或在途开始，用作用域标记拒绝重复请求。Shell 通过 IoC 创建并初始化候选，`addItem(std::move(candidate))` 成功接管但不选中，再调用 Game.beginSession，开始成功才选择 Game。创建返回空或抛异常时记录诊断并保留首页与 Ready 状态，异常在 C++ 意图处理边界收敛。接管或开始失败同样保留首页，已接管候选通过 closeItem 清理，未接管候选由 unique_ptr 释放。
@@ -210,11 +210,11 @@ QSettingsStore 使用 NativeFormat、UserScope，固定身份 soapgu / QtSnakeLa
 
 ### 5.1 框架确认窗口与异步结果
 
-Game 持有同一个 `std::shared_ptr<IWindowManager>`。重开/返回请求在 Running 时先 pause(Confirmation)，已经 Paused 不覆盖原因，设置 interactionPending 锁后，创建框架 ConfirmActionViewModel(ConfirmationRequest)，以 `showDialogAsync(std::move(dialog), this, DialogOptions{...})` 请求独立 ApplicationModal 窗口。标题通过 DialogOptions 显式提供。Shell 无弹窗属性或宿主，业务不复制框架确认 View。
+Game 持有同一个 `std::shared_ptr<IWindowManager>`。终局重开或返回直接执行。未结束时先锁定交互，Running 时调用 pause(Confirmation)，已暂停则保留原暂停原因。随后创建框架 ConfirmActionViewModel(ConfirmationRequest)，以 `showDialogAsync(std::move(dialog), this, DialogOptions{...})` 请求独立 ApplicationModal 窗口。标题通过 DialogOptions 显式提供。Shell 无弹窗属性或宿主，业务不复制框架确认 View。
 
-返回类型为 `QFuture<DialogResult>`，其中 DialogResult 为 `std::optional<bool>`：true 接受、false 明确取消、空值为 Esc/标题栏关闭/强制取消。只有 true 且当前请求、Game 仍活动、会话仍 Paused 时执行 restart 或 returnHome；其余保持暂停。展示失败和异常走失败续接，内部诊断并解锁，不恢复运行。
+返回类型为 `QFuture<DialogResult>`，其中 DialogResult 为 `std::optional<bool>`：true 接受、false 明确取消、空值为 Esc/标题栏关闭/强制取消。只有结果为 true、Game 仍活动且会话仍为 Paused 时执行 restart 或 returnHome；其余保持暂停。展示失败和异常走失败续接，内部诊断并解锁，不恢复运行。
 
-使用 `.then(this, ...).onFailed(this, ...)`，不阻塞等待。Game 保存请求代次和确认 VM 的 QPointer，锁覆盖展示到结果处理结束；窗口 busy 信号也更新业务 canXxx。停用递增代次、拒绝旧结果并通过仍有效确认 VM 的 tryClose(std::nullopt) 请求关闭；请求者销毁由框架强制清理弹窗。没有公开按请求者取消接口，QFuture.cancel 也不承担关窗职责。停用后的迟到结果不得操作共享会话或新 Game。
+异步回调以 Game 为 QObject 上下文。`m_confirmationPending` 和窗口服务的 `busy()` 共同限制交互。Game 停用时通过 QPointer 引用的确认模型调用 `tryClose()`，由结果回调解除交互限制。确认返回时先解除限制再导航，避免访问已关闭页面。请求者销毁时框架负责关闭弹窗。
 
 模态窗口和业务锁共同隔离输入。独立确认窗口导致主窗失焦时，Game 已暂停，不覆盖暂停原因；回到主窗不自动继续。取消/无结果保持暂停，默认取消焦点、Tab 循环和确认窗口内输入由框架负责。主页面目标焦点由业务 QML 根据最新状态恢复，不能只依赖框架恢复的旧按钮。
 
@@ -238,7 +238,7 @@ Game 持有同一个 `std::shared_ptr<IWindowManager>`。重开/返回请求在 
 | GameView.qml | Game：Board/Status 和 Pause/Result 选择 | 三个 ViewHost 绑定 board/status/activeItem；处理空格/Esc |
 | BoardView.qml | Board：400 格、方向与棋盘的无障碍名称 | Grid/Repeater，方向/WASD 转 turn(int) |
 | GameStatusView.qml | GameStatus：分数、长度、难度、间隔、最高分 | 只读属性与精确通知 |
-| PauseView.qml | Pause：暂停提示、继续 | 通过逻辑父级调用 Game.resumeGame，重开和返回按钮随确认窗口接入 |
+| PauseView.qml | Pause：暂停提示、继续、重开与返回 | 通过逻辑父级调用 Game 的操作入口 |
 | ResultView.qml | Result：胜负、成绩、再玩与返回 | 通过逻辑父级调用 Game 的再玩或返回操作 |
 
 业务模块导入 QtSnakeLab 1.0 与 Caliburn.Micro.Qt 1.0。Theme 为业务样式单例；按钮、格子 delegate 不新增业务 VM。所有可空 VM 的表达式与事件处理器保护 null，页面替换后不捕获旧 VM 或旧控件。
@@ -260,7 +260,7 @@ ViewHost 提供 FocusScope 和加载，不自动驱动 VM 生命周期，也没�
 | 开局与页面导航（已实现） | 接通 Home 的开始操作、Shell 通过 IoC 按需创建 Game，以及最小 Game VM/View。先创建并接管 Game，再启动会话，成功后显示游戏页。 | 开始时才创建 Game。创建、接管或开局失败时保留首页和 `Ready` 状态，可再次开始。通过集成测试验证基本返回、旧页面回收以及再次开始创建新实例。 |
 | 棋盘、局内状态与方向输入（已实现） | 接入 Board、GameStatus 和 `BoardCellModel`，显示蛇、食物、本局分数与最高分，接通方向键和 WASD。 | 400 格模型随真实会话更新，覆盖移动、吃食物、计分和模型变化通知。方向输入遵循现有转向限制。 |
 | 暂停与结算覆盖层（已实现） | 接入 Pause、Result，由 Game 根据会话状态选择覆盖层。接通暂停、继续与终局后的再玩和返回。 | 运行时覆盖层为空，暂停和终局各显示对应 View。暂停、继续和再玩保留同一 Game，终局返回首页后再次开始创建新 Game。 |
-| 完整交互与释放 | 接入未结束局重开或返回时的内置模态确认、交互锁、焦点与主题。 | 验证接受、取消、空结果和异常，隔离重复请求与旧结果。确认返回后先释放 View，再回收 VM，下次开始创建新 Game。 |
+| 完整交互与释放（已实现） | 接入未结束局重开或返回时的内置模态确认、交互锁、焦点与主题。 | 验证接受、取消、空结果和异常，验证重复请求被拒绝、停用关闭弹窗和重新激活后可再次确认。确认返回后先释放 View，再回收 VM，下次开始创建新 Game。 |
 | 跨平台交付 | macOS/通用 Linux CI、麒麟原生构建、GUI 与分发记录 | 实际窗口、键盘、模态、失焦、高 DPI、重启设置和脱离构建目录启动；通用 Linux 不替代麒麟验收 |
 
 工程基础已加入中文项目规则、贡献说明、变更记录、忽略文件和 MIT 许可证。Qt Test 已接入 CTest，用生产 Bootstrapper 和真实静态 QML 模块验证接入。Qt Quick Test 随业务交互加入，使用真实业务 VM 和可控依赖。
@@ -311,7 +311,9 @@ macOS 与通用 Linux 的 GitHub Actions 工作流已定义，远端运行结果
 
 2026-12-10 在 macOS arm64、Qt 6.8.3 下通过 Debug 构建、`all_qmllint`、全部 6 项 CTest 和原生 Cocoa 集成测试。测试验证运行时覆盖层为空，按钮和快捷键可暂停及继续，暂停期间计时停止。真实会话推进到撞墙和满格，验证覆盖层的胜负、原因和成绩，以及再玩保留 Game、返回时释放旧 Game、重新开局创建新页面。验证了棋盘、继续和再玩按钮的焦点转移。单项 Conductor 重构后已在同一环境复验。集成测试用 QPointer 确认继续或再玩后旧覆盖层被回收，并验证下一次暂停或结算能重新装配。
 
-未结束局的确认、失焦自动暂停和完整焦点验收随下一步接入。远端 CI 与麒麟原生 GUI 结果待验证。
+### 完整交互与释放验收记录
+
+2026-12-10 在 macOS arm64、Qt 6.8.3 下通过 Debug 构建、`all_qmllint`、全部 6 项 CTest 和原生 Cocoa 集成测试。覆盖确认接受、取消、Esc 空结果、展示失败、重复请求隔离和停用关闭确认。检查弹窗默认焦点和 Tab 循环、主窗焦点恢复、失焦暂停逻辑，以及返回后先释放 Game View 再回收 Game 模型。远端 CI 与麒麟原生 GUI 结果待验证。
 
 ## 7. 本次文档依据与后续核对
 

@@ -4,7 +4,7 @@
 
 项目按交互原型、软件设计、工程实现、测试及跨平台验收推进，不设固定完成日期。学习重点是使用框架组织业务、输入与状态流、Qt 模型/通知和对象所有权。
 
-> **当前状态为阶段 5「MVVM 闭环」，已完成暂停与结算覆盖层。** Qt 版可以选档、开局、转向、暂停和继续，终局后可再玩或返回首页。下一步接入未结束局的确认及完整交互。
+> **已实现阶段 6「完整应用」。** Qt 版已接入未结束局的重开与返回确认、失焦暂停及焦点恢复。跨平台分发验收见阶段 7。
 
 直接打开[交互原型](prototype/index.html)试玩，无需安装依赖。设计入口：[交互原型说明](docs/贪吃蛇交互原型说明.md)、[Qt 实现方案](docs/贪吃蛇Qt实现方案.md)、[Qt 源码结构设计](docs/贪吃蛇Qt源码结构设计.md)。
 
@@ -120,7 +120,7 @@ flowchart TB
 - **页面与寿命**：启动只创建 Shell/Home/Difficulty。开始时，Shell 直接调用 `IoC::Create<GameViewModel>()` 按需创建 Game。暂停、结算、再玩保留 Game，返回成功后由 Shell 选择 Home、通过框架 closeItem 关闭 Game；框架协调 View 先于 VM 释放。Home VM 保留，Home View 返回时重建。
 - **覆盖层**：Game 自身管理 Pause/Result，重写空项选择策略使 Running/Ready 可选择空；不沿用集合默认“选择相邻项”的语义。
 - **业务规则**：会话唯一持有 SnakeGame，五状态与 Screen 生命周期分开。棋盘模型固定 400 行，只有 row/column/cellType 角色，只投影核心快照。
-- **绑定与确认**：每个 View 一个 typed viewModel；原生 Button/Keys 直接读取 canXxx 并调用方法，VM/会话复核条件。Game 通过 QFuture<DialogResult> 处理确认，交互锁、QObject 上下文与请求代次阻止重复请求和旧结果作用于新页面。
+- **绑定与确认**：每个 View 一个 typed viewModel；原生 Button/Keys 直接读取 canXxx 并调用方法，VM/会话复核条件。Game 通过 QFuture<DialogResult> 处理确认，确认期间禁止重复操作，页面停用时请求关闭弹窗，异步回调绑定到 Game 的生命周期。
 
 SettingsService 唯一保存内存设置，负责默认值、业务校验、最高分 max、保存组织及 selectedDifficultyChanged/highScoreChanged(difficulty)；所需 VM 直接注入它并按难度过滤。ISettingsStore 只 load/save，QSettingsStore 严格解码，固定 soapgu / QtSnakeLab 与 v1/difficulty、v1/highScores/{easy,normal,hard} 四个键。
 
@@ -163,12 +163,12 @@ qt-snake-lab/
 | 3．工程基础 | 已实现 | Qt 工程、框架与静态插件接入、Provider 和最小 Shell/Home、预设、集成测试与 CI 工作流 |
 | 4．规则与会话 | 已实现 | 单步规则、单次计时、暂停恢复、终局结算、设置持久化及测试 |
 | 5．MVVM 闭环 | 已完成 | 支持选难度、开局、移动、计分、暂停继续、终局再玩和返回 |
-| 6．完整应用 | 未实施 | 确认、焦点、样式、Game 动态回收、最高分及重启恢复 |
+| 6．完整应用 | 已实现并通过 macOS 本地验收 | 确认、焦点、样式、Game 动态回收、最高分及重启恢复 |
 | 7．跨平台交付 | 未实施 | macOS/麒麟原生 GUI 和脱离构建目录分发验收 |
 
 每阶段先复核接口，再实现和验证，最后按证据更新状态。项目代码未实施时不把设计表格或框架示例测试记为本项目验收通过。
 
-框架接入测试已覆盖共享窗口服务身份，会话与设置测试已覆盖五种状态、单次计时、严格解码和精确通知。后续阶段将验证共享业务服务、Game 按需创建与关闭、异步确认所有结果、棋盘模型和 QML 实际输入。框架只做业务接入集成验证，不在项目里复制通用框架测试。
+框架接入测试已覆盖共享窗口服务身份，会话与设置测试已覆盖五种状态、单次计时、严格解码和精确通知。本地集成测试已覆盖共享业务服务、Game 按需创建与关闭、异步确认、棋盘模型和 QML 实际输入。框架只做业务接入集成验证，不在项目里复制通用框架测试。
 
 GUI 检查包含真实焦点、按钮原生空格、重复键过滤、独立模态窗口、失焦暂停、尺寸、高 DPI 和重启设置。macOS arm64 与麒麟 x86_64 分别原生构建和启动；macOS .app 与麒麟应用目录包均待制作。离屏测试、通用 Linux CI 不替代麒麟原生 GUI/分发验收。
 

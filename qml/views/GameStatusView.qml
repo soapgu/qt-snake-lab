@@ -12,23 +12,23 @@ ColumnLayout {
         objectName: "currentScore"
         text: qsTr("分数 %1").arg(root.viewModel.score)
         font.pixelSize: 24
-        color: "#a9ed9d"
+        color: Theme.accent
     }
 
     Label {
         objectName: "gameBestScore"
         text: qsTr("最高分 %1").arg(root.viewModel.bestScore)
-        color: "#e2ede1"
+        color: Theme.text
     }
 
     Label {
         objectName: "snakeLength"
         text: qsTr("长度 %1").arg(root.viewModel.snakeLength)
-        color: "#e2ede1"
+        color: Theme.text
     }
 
     Label {
         text: qsTr("%1 · 每步 %2 毫秒").arg(root.viewModel.difficultyName).arg(root.viewModel.intervalMs)
-        color: "#c3d1c1"
+        color: Theme.mutedText
     }
 }

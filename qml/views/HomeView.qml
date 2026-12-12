@@ -4,9 +4,10 @@ import QtQuick.Layouts
 import Caliburn.Micro.Qt 1.0
 import QtSnakeLab 1.0
 
-Item {
+FocusScope {
     id: root
     required property HomeViewModel viewModel
+    focus: true
 
     ColumnLayout {
         anchors.centerIn: parent
@@ -16,7 +17,7 @@ Item {
             objectName: "homeTitle"
             Layout.alignment: Qt.AlignHCenter
             text: qsTr("贪吃蛇")
-            color: "#a9ed9d"
+            color: Theme.accent
             font.pixelSize: 60
             font.bold: true
         }
@@ -29,6 +30,7 @@ Item {
         }
 
         Button {
+            focus: true
             objectName: "startGameButton"
             Layout.fillWidth: true
             text: qsTr("开始游戏")

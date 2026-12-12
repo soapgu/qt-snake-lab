@@ -10,6 +10,7 @@
 #include "ApplicationInstanceProvider.h"
 #endif
 
+#include <CaliburnMicroQt/ConfirmActionViewModel.h>
 #include <CaliburnMicroQt/ViewLocator.h>
 #include <QAbstractItemModelTester>
 #include <QGuiApplication>
@@ -240,7 +241,11 @@ private:
         QCOMPARE(resultReason->property("text").toString(), QStringLiteral("撞到墙壁"));
         QCOMPARE(resultScore->property("text").toString(), QStringLiteral("本局 10 分 · 最高 20 分"));
         QTRY_VERIFY_WITH_TIMEOUT(restart->hasActiveFocus(), 2000);
+        const auto windows = windowService.lock();
+        QVERIFY(windows);
+        QSignalSpy busyChanges(windows.get(), &IWindowManager::busyChanged);
         clickItem(restart);
+        QVERIFY(busyChanges.isEmpty());
         QCOMPARE(session->state(), snake::SessionState::Running);
         QCOMPARE(shell->activeItem(), game.data());
         QCOMPARE(boardHost->property("item").value<QQuickItem *>(), boardView.data());
@@ -265,6 +270,7 @@ private:
         connect(gameView, &QObject::destroyed, &releaseCheck,
                 [&] { viewReleasedBeforeGame = !game.isNull(); });
         clickItem(back);
+        QVERIFY(busyChanges.isEmpty());
         QTRY_COMPARE(session->state(), snake::SessionState::Ready);
         QTRY_VERIFY(!gameView && !game && !result);
         QVERIFY(viewReleasedBeforeGame);
@@ -275,6 +281,137 @@ private:
         homeView = host->property("item").value<QQuickItem *>();
         QVERIFY(homeView);
         QCOMPARE(homeView->property("viewModel").value<snake::HomeViewModel *>(), home.data());
+    }
+
+    void confirmUnfinishedRound(QQuickItem *host)
+    {
+        auto *start = homeView->findChild<QQuickItem *>(QStringLiteral("startGameButton"));
+        QVERIFY(start);
+        clickItem(start);
+        QPointer<snake::GameViewModel> game = qobject_cast<snake::GameViewModel *>(shell->activeItem());
+        QPointer<QQuickItem> gameView = host->property("item").value<QQuickItem *>();
+        QVERIFY(game && gameView);
+
+        const auto windows = windowService.lock();
+        QVERIFY(windows);
+        auto *restart = gameView->findChild<QQuickItem *>(QStringLiteral("runningRestartGameButton"));
+        QVERIFY(restart && restart->isEnabled());
+        QVERIFY(clock->fire());
+        clickItem(restart);
+        QTRY_VERIFY(windows->busy());
+        QCOMPARE(session->state(), snake::SessionState::Paused);
+        QCOMPARE(session->pauseReason(), snake::PauseReason::Confirmation);
+        QVERIFY(!clock->armed());
+        auto *dialog = qobject_cast<ConfirmActionViewModel *>(windows->currentDialog());
+        QVERIFY(dialog);
+        game->restartGame();
+        game->goHome();
+        game->resumeGame();
+        game->board()->turn(static_cast<int>(snake::GameEnumsQml::Direction::Up));
+        QCOMPARE(windows->currentDialog(), dialog);
+        QCOMPARE(session->state(), snake::SessionState::Paused);
+
+        QQuickWindow *modal = nullptr;
+        for (auto *candidate : QGuiApplication::allWindows()) {
+            if (candidate->transientParent() == window && candidate->isVisible())
+                modal = qobject_cast<QQuickWindow *>(candidate);
+        }
+        QVERIFY(modal);
+        QCOMPARE(modal->modality(), Qt::ApplicationModal);
+        auto *cancel = modal->findChild<QQuickItem *>(QStringLiteral("dialogCancel"));
+        auto *accept = modal->findChild<QQuickItem *>(QStringLiteral("dialogAccept"));
+        QVERIFY(cancel && accept);
+        QTRY_VERIFY(cancel->hasActiveFocus());
+        QTest::keyClick(modal, Qt::Key_Tab);
+        QTRY_VERIFY(accept->hasActiveFocus());
+        QTest::keyClick(modal, Qt::Key_Tab);
+        QTRY_VERIFY(cancel->hasActiveFocus());
+        QTest::keyClick(modal, Qt::Key_Escape);
+        QTRY_VERIFY(!windows->busy() && !game->interactionBlocked());
+        QCOMPARE(session->state(), snake::SessionState::Paused);
+        auto *resume = gameView->findChild<QQuickItem *>(QStringLiteral("resumeGameButton"));
+        QVERIFY(resume);
+        QTRY_VERIFY_WITH_TIMEOUT(resume->hasActiveFocus(), 2000);
+
+        auto *back = gameView->findChild<QQuickItem *>(QStringLiteral("pausedReturnHomeButton"));
+        QVERIFY(back);
+        clickItem(back);
+        QTRY_VERIFY(windows->busy());
+        dialog = qobject_cast<ConfirmActionViewModel *>(windows->currentDialog());
+        QVERIFY(dialog);
+        dialog->cancel();
+        QTRY_VERIFY(!game->interactionBlocked());
+        QCOMPARE(session->state(), snake::SessionState::Paused);
+
+        auto *pausedRestart = gameView->findChild<QQuickItem *>(QStringLiteral("pausedRestartGameButton"));
+        QVERIFY(pausedRestart);
+        clickItem(pausedRestart);
+        QTRY_VERIFY(windows->busy());
+        dialog = qobject_cast<ConfirmActionViewModel *>(windows->currentDialog());
+        QVERIFY(dialog);
+        game->deactivate(false);
+        QTRY_VERIFY(!windows->busy());
+        QCOMPARE(session->state(), snake::SessionState::Paused);
+        game->activate();
+        QTRY_VERIFY(game->canRequestConfirmation());
+
+        game->restartGame();
+        QTRY_VERIFY(windows->busy());
+        dialog = qobject_cast<ConfirmActionViewModel *>(windows->currentDialog());
+        QVERIFY(dialog);
+        dialog->accept();
+        QTRY_COMPARE(session->state(), snake::SessionState::Running);
+        QCOMPARE(shell->activeItem(), game.data());
+        QCOMPARE(session->snapshot().score, 0);
+        QCOMPARE(session->snapshot().snake.size(), std::size_t{3});
+        QVERIFY(!game->activeItem());
+        auto *boardHost = gameView->findChild<QQuickItem *>(QStringLiteral("boardHost"));
+        QVERIFY(boardHost);
+        auto *boardView = boardHost->property("item").value<QQuickItem *>();
+        QVERIFY(boardView);
+        QTRY_VERIFY_WITH_TIMEOUT(boardView->hasActiveFocus(), 2000);
+
+        shell->windowDeactivated();
+        QCOMPARE(session->state(), snake::SessionState::Paused);
+        QCOMPARE(session->pauseReason(), snake::PauseReason::WindowInactive);
+        QVERIFY(!clock->armed());
+        game->goHome();
+        QTRY_VERIFY(windows->busy());
+        QCOMPARE(session->pauseReason(), snake::PauseReason::WindowInactive);
+        dialog = qobject_cast<ConfirmActionViewModel *>(windows->currentDialog());
+        QVERIFY(dialog);
+        bool viewReleasedBeforeGame = false;
+        QObject releaseCheck;
+        connect(gameView, &QObject::destroyed, &releaseCheck,
+                [&] { viewReleasedBeforeGame = !game.isNull(); });
+        dialog->accept();
+        QTRY_COMPARE(session->state(), snake::SessionState::Ready);
+        QTRY_VERIFY(!gameView && !game);
+        QVERIFY(viewReleasedBeforeGame);
+        homeView = host->property("item").value<QQuickItem *>();
+        QVERIFY(homeView);
+        start = homeView->findChild<QQuickItem *>(QStringLiteral("startGameButton"));
+        QVERIFY(start);
+        QTRY_VERIFY_WITH_TIMEOUT(start->hasActiveFocus(), 2000);
+    }
+
+    void confirmationPresentationFailure()
+    {
+        auto noOwner = std::make_shared<WindowManager>();
+        auto game = std::make_unique<snake::GameViewModel>(
+            *session, noOwner, std::make_unique<snake::BoardViewModel>(*session, noOwner),
+            snake::IoC::Create<snake::GameStatusViewModel>());
+        game->initialize();
+        QVERIFY(game->beginSession());
+        game->activate();
+        game->restartGame();
+        QTRY_VERIFY(!game->interactionBlocked());
+        QCOMPARE(session->state(), snake::SessionState::Paused);
+        QCOMPARE(session->pauseReason(), snake::PauseReason::Confirmation);
+        QVERIFY(game->canResumeGame());
+        QVERIFY(!clock->armed());
+        game->deactivate(true);
+        QVERIFY(session->returnHome());
     }
 
     void winAndReturn(QQuickItem *host)
@@ -437,6 +574,12 @@ private slots:
             if (QTest::currentTestFailed())
                 return;
             startAndReturn(host);
+            if (QTest::currentTestFailed())
+                return;
+            confirmUnfinishedRound(host);
+            if (QTest::currentTestFailed())
+                return;
+            confirmationPresentationFailure();
             if (QTest::currentTestFailed())
                 return;
             winAndReturn(host);

@@ -10,7 +10,7 @@ ColumnLayout {
 
     Label {
         text: qsTr("难度")
-        color: "#e2ede1"
+        color: Theme.text
     }
 
     ComboBox {
@@ -30,13 +30,13 @@ ColumnLayout {
             objectName: "difficultyInterval"
             Layout.fillWidth: true
             text: qsTr("每步 %1 毫秒").arg(root.viewModel.selectedIntervalMs)
-            color: "#c3d1c1"
+            color: Theme.mutedText
         }
 
         Label {
             objectName: "difficultyBestScore"
             text: qsTr("最高分 %1").arg(root.viewModel.selectedBestScore)
-            color: "#a9ed9d"
+            color: Theme.accent
         }
     }
 }

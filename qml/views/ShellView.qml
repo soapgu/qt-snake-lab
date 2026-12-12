@@ -13,7 +13,12 @@ ApplicationWindow {
     minimumWidth: 800
     minimumHeight: 600
     title: qsTr("贪吃蛇")
-    color: "#101711"
+    color: Theme.background
+
+    onActiveChanged: {
+        if (!active)
+            viewModel.windowDeactivated()
+    }
 
     header: Item {
         implicitHeight: 72
@@ -30,6 +35,7 @@ ApplicationWindow {
 
     ViewHost {
         objectName: "homeHost"
+        focus: true
         anchors.fill: parent
         // 静态检查器无法识别通过模板 Conductor 继承的属性。
         model: root.viewModel.activeItem // qmllint disable missing-property

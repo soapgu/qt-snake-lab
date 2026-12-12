@@ -8,6 +8,7 @@
 namespace snake {
 
 class GameSessionService;
+class GameViewModel;
 
 class PauseViewModel final : public ScreenViewModel
 {
@@ -21,8 +22,11 @@ public:
 
     QString pauseText() const;
     Q_INVOKABLE void resumeGame();
+    Q_INVOKABLE void restartGame();
+    Q_INVOKABLE void goHome();
 
 private:
+    GameViewModel *activeGame() const;
     const PauseReason m_reason;
 };
 

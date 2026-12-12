@@ -20,6 +20,8 @@ public:
 
     Q_INVOKABLE void closeWindow() { tryClose(); }
 
+    Q_INVOKABLE void windowDeactivated();
+
     void startGame();
     void returnFromGame(GameViewModel *game);
 

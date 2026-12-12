@@ -48,11 +48,11 @@ FocusScope {
 
                 width: root.width / grid.columns
                 height: root.height / root.viewModel.model.rows
-                color: cellType === GameEnums.CellType.Head ? "#a9ed9d"
-                       : cellType === GameEnums.CellType.Body ? "#65b86f"
-                       : cellType === GameEnums.CellType.Food ? "#ffab62" : "#18291f"
+                color: cellType === GameEnums.CellType.Head ? Theme.accent
+                       : cellType === GameEnums.CellType.Body ? Theme.snakeBody
+                       : cellType === GameEnums.CellType.Food ? Theme.food : Theme.board
                 border.width: 1
-                border.color: "#101711"
+                border.color: Theme.background
 
                 Item {
                     anchors.fill: parent
@@ -71,7 +71,7 @@ FocusScope {
                             radius: width / 2
                             x: parent.width * 0.62
                             y: parent.height * (index === 0 ? 0.24 : 0.64)
-                            color: "#18291f"
+                            color: Theme.board
                         }
                     }
                 }

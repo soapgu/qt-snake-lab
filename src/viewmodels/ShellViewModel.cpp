@@ -16,6 +16,12 @@ ShellViewModel::ShellViewModel(std::unique_ptr<HomeViewModel> home)
     activateItem(m_home);
 }
 
+void ShellViewModel::windowDeactivated()
+{
+    if (isActive() && m_game && activeItem() == m_game)
+        m_game->pauseForWindowInactive();
+}
+
 void ShellViewModel::startGame()
 {
     if (activeItem() != m_home || !m_home->canStartGame() || m_game || m_starting)
