@@ -1,6 +1,6 @@
 # Qt Snake Lab
 
-以经典贪吃蛇为切入点，系统学习 **Qt 6、QML、C++ 与 MVVM** 的桌面练习项目。应用通过 CMake FetchContent 接入 [Caliburn.Micro.Qt v1.2.0](https://github.com/soapgu/caliburn-micro-qt/tree/v1.2.0)，使用框架 IoC 组织对象创建，Boost.Ext.DI 负责业务构造注入。
+以经典贪吃蛇为切入点，系统学习 **Qt 6、QML、C++ 与 MVVM** 的桌面练习项目。应用通过 CMake FetchContent 接入 [Caliburn.Micro.Qt v1.4.0](https://github.com/soapgu/caliburn-micro-qt/tree/v1.4.0)，使用框架 IoC 组织对象创建，Boost.Ext.DI 负责业务构造注入。
 
 项目按交互原型、软件设计、工程实现、测试及跨平台验收推进，不设固定完成日期。学习重点是使用框架组织业务、输入与状态流、Qt 模型/通知和对象所有权。
 
@@ -30,7 +30,7 @@
 | --- | --- |
 | Qt / 语言 | Qt 6.8.3、C++17、QML、Qt Quick Controls |
 | 构建 | CMake 3.21 及以上、Ninja、Qt Creator |
-| MVVM 框架 | Caliburn.Micro.Qt v1.2.0，FetchContent 固定标签 |
+| MVVM 框架 | Caliburn.Micro.Qt v1.4.0，FetchContent 固定标签 |
 | 业务装配 | 框架 InstanceProvider / TypedIoC，后端为应用自有的 Boost.Ext.DI v1.3.2 |
 | QML 模块 | QtSnakeLab 1.0，qt_add_qml_module 静态模块 |
 | 数据 | SettingsService + QSettings，难度和三档最高分 |
@@ -46,7 +46,7 @@ set(CALIBURN_BUILD_EXAMPLE OFF CACHE BOOL "不构建框架示例" FORCE)
 set(CALIBURN_BUILD_TESTS OFF CACHE BOOL "不构建框架测试" FORCE)
 FetchContent_Declare(CaliburnMicroQt
     GIT_REPOSITORY https://github.com/soapgu/caliburn-micro-qt.git
-    GIT_TAG v1.2.0
+    GIT_TAG v1.4.0
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(CaliburnMicroQt)
@@ -98,7 +98,7 @@ macOS 运行 `open build/debug/bin/QtSnakeLabApp.app`，Linux 从图形会话运
 ```mermaid
 flowchart TB
     Bootstrap["AppBootstrapper"] --> Provider["框架 InstanceProvider：持有一个业务注入器"]
-    Bootstrap -->|显式根工厂调用 IoC::Create| Shell["Shell：框架集合型 Conductor"]
+    Bootstrap -->|无参根工厂调用 IoC::Create| Shell["Shell：框架集合型 Conductor"]
     Provider -->|创建| Shell
     Provider -->|按需创建| Game
     Shell --> Home["常驻 Home → Difficulty"]
@@ -116,7 +116,7 @@ flowchart TB
     Settings --> Store["ISettingsStore → QSettingsStore"]
 ```
 
-- **启动与装配**：main 创建应用与业务运行依赖。AppBootstrapper 安装 Provider、登记搜索根和显式 Shell 根工厂。框架绑定 IoC 并取得同一个窗口服务，根工厂通过 `IoC::Create<ShellViewModel>()` 创建 Shell，框架负责根 View 的加载、注入与激活。
+- **启动与装配**：main 创建应用与业务运行依赖。AppBootstrapper 安装 Provider、登记搜索根和无参 Shell 根工厂。框架绑定 IoC 并解析共享窗口服务。根工厂通过 `IoC::Create<ShellViewModel>()` 创建 Shell，随后 `displayRootViewFor<ShellViewModel>()` 将 Shell 的所有权交给窗口服务，由主窗口独占。
 - **页面与寿命**：启动只创建 Shell/Home/Difficulty。开始时，Shell 直接调用 `IoC::Create<GameViewModel>()` 按需创建 Game。暂停、结算、再玩保留 Game，返回成功后由 Shell 选择 Home、通过框架 closeItem 关闭 Game；框架协调 View 先于 VM 释放。Home VM 保留，Home View 返回时重建。
 - **覆盖层**：Game 自身管理 Pause/Result，重写空项选择策略使 Running/Ready 可选择空；不沿用集合默认“选择相邻项”的语义。
 - **业务规则**：会话唯一持有 SnakeGame，五状态与 Screen 生命周期分开。棋盘模型固定 400 行，只有 row/column/cellType 角色，只投影核心快照。
@@ -124,7 +124,7 @@ flowchart TB
 
 SettingsService 唯一保存内存设置，负责默认值、业务校验、最高分 max、保存组织及 selectedDifficultyChanged/highScoreChanged(difficulty)；所需 VM 直接注入它并按难度过滤。ISettingsStore 只 load/save，QSettingsStore 严格解码，固定 soapgu / QtSnakeLab 与 v1/difficulty、v1/highScores/{easy,normal,hard} 四个键。
 
-存储失败保留内存与未保存标记，下一次正常保存重试，不增加产品提示、故障入口或后台重试。测试用隔离 INI/内存存储。业务服务长于全部 VM；集合项由框架接管，固定子 VM/模型用 QObject 父树，根和窗口资源由 Bootstrapper/WindowManager 清理。逻辑 Parent 与 QObject parent 的区别及完整接口见[源码结构设计](docs/贪吃蛇Qt源码结构设计.md)。
+存储失败保留内存与未保存标记，下一次正常保存重试，不增加产品提示、故障入口或后台重试。测试用隔离 INI/内存存储。业务服务长于全部 VM；集合项由框架接管，固定子 VM/模型用 QObject 父树，退出时窗口服务先释放根 View，再销毁 Shell，最后由 Bootstrapper 解绑 IoC。逻辑 Parent 与 QObject parent 的区别及完整接口见[源码结构设计](docs/贪吃蛇Qt源码结构设计.md)。
 
 ## 5. 文档与目标目录
 
@@ -204,4 +204,4 @@ README、设计、项目规则和界面使用简体中文，代码标识使用�
 
 官方链接使用 Qt 6.8 文档系列，网站可能显示该系列较新的补丁版；本项目规划的构建与验收基线仍为 Qt 6.8.3。
 
-框架接入参考 [v1.2.0 发布说明](https://github.com/soapgu/caliburn-micro-qt/tree/v1.2.0#12-版本发布)、[Bootstrapper](https://github.com/soapgu/caliburn-micro-qt/blob/v1.2.0/docs/Bootstrapper.md)和[独立消费工程](https://github.com/soapgu/caliburn-micro-qt/tree/v1.2.0/examples/standalone)。升级后重新核对公开接口与业务集成结果。
+框架接入参考 [v1.4.0 发布说明](https://github.com/soapgu/caliburn-micro-qt/releases/tag/v1.4.0)、[Bootstrapper](https://github.com/soapgu/caliburn-micro-qt/blob/v1.4.0/docs/Bootstrapper.md)和[独立消费工程](https://github.com/soapgu/caliburn-micro-qt/tree/v1.4.0/examples/standalone)。升级后重新核对公开接口与业务集成结果。

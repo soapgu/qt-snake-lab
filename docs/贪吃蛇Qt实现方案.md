@@ -6,7 +6,7 @@
 
 基线为 Qt 6.8.3、QML、C++17、CMake 3.21 及以上、Ninja；目标平台为 macOS arm64、银河麒麟 Linux x86_64。首版不含联网排行、存档续玩、障碍、穿墙、音效、移动端或原型评审工具，网页 JavaScript 和 localStorage 成绩不迁移到 Qt。
 
-**2026-11-24 设计修订。** FetchContent 固定到 Caliburn.Micro.Qt `v1.2.0`。框架负责 Provider 的绑定、窗口服务解析与退出解绑，应用使用 Boost.Ext.DI v1.3.2 绑定业务依赖。Shell 和按需创建的 Game 共用同一个 Provider，确认继续使用框架内置独立模态窗口。
+**2026-12-20 设计修订。** FetchContent 固定到 Caliburn.Micro.Qt `v1.4.0`。框架负责 Provider 的绑定、窗口服务解析与退出解绑，应用使用 Boost.Ext.DI v1.3.2 绑定业务依赖。Shell 和按需创建的 Game 共用同一个 Provider，确认继续使用框架内置独立模态窗口。
 
 「工程与框架接入」已实现 Qt 工程、Shell/Home、装配层、集成测试和 CI 工作流。「规则核心」已实现纯 C++ 领域库及规则测试。「会话与设置」已实现状态机、单次计时、设置服务、持久化与测试。「业务装配与首页难度」已接入入口、Provider 和首页。「开局与页面导航」已接入开始游戏、简版游戏页及终局返回。「棋盘、局内状态与方向输入」已接入真实棋盘与键盘操作。「暂停与结算覆盖层」已接入暂停、继续、终局再玩和返回。「完整交互与释放」已接入未结束局确认、失焦暂停、焦点恢复和主题。后续章节描述实现与交付验收，文件与接口见[源码结构设计](贪吃蛇Qt源码结构设计.md)。
 
@@ -35,7 +35,7 @@ set(CALIBURN_BUILD_EXAMPLE OFF CACHE BOOL "不构建框架示例" FORCE)
 set(CALIBURN_BUILD_TESTS OFF CACHE BOOL "不构建框架测试" FORCE)
 FetchContent_Declare(CaliburnMicroQt
     GIT_REPOSITORY https://github.com/soapgu/caliburn-micro-qt.git
-    GIT_TAG v1.2.0
+    GIT_TAG v1.4.0
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(CaliburnMicroQt)
@@ -58,9 +58,9 @@ cmake --build build/debug
 
 `QT_ROOT` 为本机 Qt kit，`CALIBURN_SOURCE` 为已有框架检出目录；本地覆盖由用户维护检出内容，集成记录需标明实际框架提交。个人绝对路径只写命令或不提交的 `CMakeUserPresets.json`，公共预设不写开发机路径。网络下载过一次不等于可在全新构建目录离线配置；离线使用已有完整源码覆盖。切换源码来源时使用独立构建目录。
 
-### 2.2 框架已提供与业务待实现
+### 2.2 框架与业务职责
 
-| 边界 | 已由框架提供 | 贪吃蛇待实现 |
+| 边界 | 已由框架提供 | 贪吃蛇应用负责 |
 | --- | --- | --- |
 | 属性与生命周期 | ViewModelBase、ScreenViewModel、Conductor 集合与关闭机制 | 业务属性、可用条件、子 VM 组合和会话投影 |
 | 启动与视图 | BootstrapperBase、ViewLocator、ViewHost | AppBootstrapper、业务搜索根、typed View、资源别名 |
@@ -99,24 +99,28 @@ ViewHost 按活动项装配对应 View。每个业务 View 只有一个 `require
 
 ### 3.2 Bootstrapper 与框架 IoC
 
-main 设置应用身份 soapgu / QtSnakeLab 与 Basic 样式，创建并加载 SettingsService，再创建计时源、会话服务和 AppBootstrapper。QSettingsStore、SettingsService、QtTickSource、GameSessionService 按依赖顺序构造，由入口持有至 Bootstrapper 销毁。读取失败按设置服务既有契约继续启动。
+main 设置应用身份 soapgu / QtSnakeLab，创建并加载 SettingsService，再创建计时源、会话服务和 AppBootstrapper。QSettingsStore、SettingsService、QtTickSource、GameSessionService 按依赖顺序构造，由入口持有至 Bootstrapper 销毁。读取失败按设置服务既有契约继续启动。
 
-`AppBootstrapper::configure()` 添加 `ViewLocator::addSearchRoot({QUrl("qrc:/qt/qml/QtSnakeLab/"), QStringLiteral("snake"), QStringLiteral("views")})`，创建并安装一个应用 Provider，同时显式登记根工厂：
+`AppBootstrapper::configure()` 设置 Basic 样式，登记业务视图搜索根并安装应用 Provider。v1.4.0 的根工厂不再接收窗口服务参数，业务模型仍通过构造注入取得同一个窗口服务。
 
 ```cpp
-if (!setInstanceProvider(makeApplicationProvider(session, settings)))
-    return false;
-
-return registerRootFactory<ShellViewModel>([](std::shared_ptr<IWindowManager>) {
-    return IoC::Create<ShellViewModel>();
-});
+bool AppBootstrapper::configure()
+{
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    return ViewLocator::addSearchRoot({
+               QUrl(QStringLiteral("qrc:/qt/qml/QtSnakeLab/")), QStringLiteral("snake")})
+        && setInstanceProvider(makeApplicationProvider(m_session, m_settings))
+        && registerRootFactory<ShellViewModel>([] {
+               return IoC::Create<ShellViewModel>();
+           });
+}
 ```
 
-`IoC` 是应用装配层的 `TypedIoC<ApplicationInstanceProvider>` 别名，具体类型与安装的 Provider 一致。搜索根注册、Provider 安装或根工厂登记失败时直接返回 false。配置阶段仅组装绑定和登记回调。配置成功后，框架在 GUI 线程绑定 Provider、通过 `windowManager()` 取得窗口服务并冻结视图定位配置。随后 `onStartup()` 调用 `displayRootViewFor<ShellViewModel>()`，由框架执行登记的根工厂并负责根 View 的 typed 注入、激活与显示。Shell View 为 ApplicationWindow，子 View 为 Item/FocusScope。
+`IoC` 是应用装配层的 `TypedIoC<ApplicationInstanceProvider>` 别名，具体类型与安装的 Provider 一致。搜索根注册、Provider 安装或根工厂登记失败时直接返回 false。配置阶段仅组装绑定和登记回调。配置成功后，框架在 GUI 线程绑定 Provider、通过 `windowManager()` 取得窗口服务并冻结视图定位配置。随后 `onStartup()` 调用 `displayRootViewFor<ShellViewModel>()`，由框架执行无参工厂，将返回的 `std::unique_ptr<ShellViewModel>` 移交给窗口服务。主窗口独占 Shell，框架负责根 View 的类型化注入、激活与显示。Shell View 为 ApplicationWindow，子 View 为 Item/FocusScope。
 
 应用的 `InstanceProvider<Injector>` 移入唯一的 Boost.Ext.DI 注入器。其绑定借用入口的 GameSessionService 与 SettingsService，并保存一个显式构造的 `std::shared_ptr<IWindowManager>`（实际对象为无 QObject 父对象、在 GUI 线程创建的框架 WindowManager）。Bootstrapper 从 Provider 取得该对象，Home/Difficulty/Game/Board 通过构造注入取得同一对象。会话、设置和窗口服务按应用运行共享，八个业务 VM 均以 `unique_ptr` 构造并转交所有权。
 
-Shell 在开局时直接调用 `IoC::Create<GameViewModel>()`。后续接入 Board/Status/Pause/Result 时由同一 Provider 递归构造。外部 `ctor_traits` 声明实际构造依赖，`SnakeBoostDI` 是调用该 IoC 接口的目标及相关测试的私有依赖。
+Shell 在开局时直接调用 `IoC::Create<GameViewModel>()`。同一 Provider 在构造 Game 时创建 Board 和 Status。Game 在暂停或结算时通过 IoC 创建 Pause 或 Result。外部 `ctor_traits` 声明实际构造依赖，`SnakeBoostDI` 是调用该 IoC 接口的目标及相关测试的私有依赖。
 
 ### 3.3 开始、返回与释放
 
@@ -130,7 +134,7 @@ Shell 在开局时直接调用 `IoC::Create<GameViewModel>()`。后续接入 Boa
 
 集合项交给框架 unique_ptr 接管；Home 的 Difficulty、Game 的 Board/Status、Board 的模型通过 QObject 父树持有，转交后不再由 unique_ptr 同时管理。框架负责 Conductor 成员的 CppOwnership 与逻辑 Parent；固定子对象的 QObject parent 不等于逻辑 Parent。业务只保存必要的 QPointer/借用引用，不自建回收协调器。
 
-退出由 Bootstrapper/WindowManager 结束在途弹窗、关闭根生命周期、调用 onExit、释放 View/窗口/引擎，再销毁根 VM 与根工厂，随后解绑 IoC、释放窗口服务引用和 Provider。已关闭子页可能已由框架提前回收。入口在 Bootstrapper 销毁后依次销毁会话、计时源、SettingsService 和存储。会话析构取消计时，放弃局不结算。全部协作在 GUI 线程。
+正常退出时，窗口服务结束在途弹窗并停用根模型，Bootstrapper 调用 `onExit()`。事件循环返回后，窗口服务释放主窗口，先销毁 View，再销毁 Shell。Bootstrapper 随后清空根工厂、解绑 IoC 并释放窗口服务引用和 Provider。若根 View 加载失败，窗口服务会提前回收未展示的模型，退出钩子不能假定 Shell 仍然存在。已关闭子页可能已由框架提前回收。入口在 Bootstrapper 销毁后依次销毁会话、计时源、SettingsService 和存储。会话析构取消计时，放弃局不结算。全部协作在 GUI 线程。
 
 ## 4. 规则、会话与设置
 
@@ -277,6 +281,12 @@ macOS 规划 .app 与 Qt QML 部署脚本；麒麟规划原生构建应用目录
 
 macOS 与通用 Linux 的 GitHub Actions 工作流已定义，远端运行结果待验证。麒麟原生 GUI 和分发验收在跨平台交付阶段进行。
 
+#### 2026-12-20 框架升级至 v1.4.0
+
+在 macOS arm64、Qt 6.8.3 下使用 `debug` 预设重新配置。FetchContent 未设置本地源码覆盖，实际检出 `v1.4.0`（`d4d0500`）。清理后全量构建、`all_qmllint` 和 6 项 CTest 全部通过。生成的 QML 类型信息将 ShellViewModel 的基类识别为 `ConductorCollectionOneActiveBase`，构建时不再报告模板基类无法识别。
+
+另用原生 Cocoa 平台运行集成测试，开局、重开与返回确认、页面回收、退出释放和重启恢复均通过。缺失根视图用例验证了启动失败后的窗口清理与 IoC 解绑。此次未运行远端 CI、麒麟实机和分发验收。
+
 ### 规则核心验收记录
 
 2026-12-07 在 macOS 27.2.1 arm64 使用 Qt 6.8.3 验证，`debug` 构建、`all_qmllint` 和全部 3 项 CTest 通过。规则测试包含 10 个用例，覆盖默认随机源、初始状态、转向、食物与计分、碰撞、尾格、满格胜利、终局与重置，以及随机回调失败后的状态一致性。领域源码另使用 Clang 以 C++17 和标准库独立通过语法检查。
@@ -317,6 +327,6 @@ macOS 与通用 Linux 的 GitHub Actions 工作流已定义，远端运行结果
 
 ## 7. 本次文档依据与后续核对
 
-设计依据框架 `v1.2.0`（`5fe14bf76a459eaf0f14ae8c6944fa67806063d4`）的公开头文件与 Bootstrapper 实现。独立消费示例用于校对静态模块、资源与根窗口接入，IoC 契约以该版本的公开接口和框架实现为准。
+设计依据框架 `v1.4.0`（`d4d05004da8e910e9929355e345650a574c0cf0a`）的公开头文件与 Bootstrapper 实现。独立消费示例用于校对静态模块、资源与根窗口接入，IoC 契约以该版本的公开接口和框架实现为准。
 
-进一步查阅框架的[下游接入](https://github.com/soapgu/caliburn-micro-qt/blob/v1.2.0/docs/下游接入.md)、[Bootstrapper](https://github.com/soapgu/caliburn-micro-qt/blob/v1.2.0/docs/Bootstrapper.md)、[Conductor](https://github.com/soapgu/caliburn-micro-qt/blob/v1.2.0/docs/Conductor.md)、[视图定位](https://github.com/soapgu/caliburn-micro-qt/blob/v1.2.0/docs/ViewLocator.md)、[窗口管理](https://github.com/soapgu/caliburn-micro-qt/blob/v1.2.0/docs/WindowManager.md)、[IoC 公开头文件](https://github.com/soapgu/caliburn-micro-qt/blob/v1.2.0/modules/Caliburn/Micro/Qt/include/CaliburnMicroQt/IoC.h)和[独立消费工程](https://github.com/soapgu/caliburn-micro-qt/tree/v1.2.0/examples/standalone)。升级框架后重新核对公开接口与业务集成结果。
+进一步查阅框架的[下游接入](https://github.com/soapgu/caliburn-micro-qt/blob/v1.4.0/docs/下游接入.md)、[Bootstrapper](https://github.com/soapgu/caliburn-micro-qt/blob/v1.4.0/docs/Bootstrapper.md)、[Conductor](https://github.com/soapgu/caliburn-micro-qt/blob/v1.4.0/docs/Conductor.md)、[视图定位](https://github.com/soapgu/caliburn-micro-qt/blob/v1.4.0/docs/ViewLocator.md)、[窗口管理](https://github.com/soapgu/caliburn-micro-qt/blob/v1.4.0/docs/WindowManager.md)、[IoC 公开头文件](https://github.com/soapgu/caliburn-micro-qt/blob/v1.4.0/modules/Caliburn/Micro/Qt/include/CaliburnMicroQt/IoC.h)和[独立消费工程](https://github.com/soapgu/caliburn-micro-qt/tree/v1.4.0/examples/standalone)。升级框架后重新核对公开接口与业务集成结果。

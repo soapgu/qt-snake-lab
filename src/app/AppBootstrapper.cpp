@@ -17,7 +17,7 @@ bool AppBootstrapper::configure()
     return ViewLocator::addSearchRoot({
                QUrl(QStringLiteral("qrc:/qt/qml/QtSnakeLab/")), QStringLiteral("snake")})
         && setInstanceProvider(makeApplicationProvider(m_session, m_settings))
-        && registerRootFactory<ShellViewModel>([](std::shared_ptr<IWindowManager>) {
+        && registerRootFactory<ShellViewModel>([] {
                return IoC::Create<ShellViewModel>();
            });
 }

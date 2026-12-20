@@ -4,9 +4,9 @@
 
 本文维护目标文件、业务接口、通知、依赖和所有权；[Qt 实现方案](贪吃蛇Qt实现方案.md)维护接入步骤、行为与验收；[交互原型说明](贪吃蛇交互原型说明.md)保留原型事实和历史检查记录。
 
-**2026-11-24 修订。** 采用 Caliburn.Micro.Qt `v1.2.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心、会话、设置及测试。阶段 5 已接入业务运行依赖、首页难度、开局导航及终局返回。Game 已接入棋盘、局内状态和方向输入。暂停与结算覆盖层已接入，未结束局的确认已接入。
+**2026-12-20 修订。** 采用 Caliburn.Micro.Qt `v1.4.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心、会话、设置及测试。阶段 5 已接入业务运行依赖、首页难度、开局导航及终局返回。Game 已接入棋盘、局内状态和方向输入。暂停与结算覆盖层已接入，未结束局的确认已接入。
 
-FetchContent 默认固定 `v1.2.0`，对应提交 `5fe14bf76a459eaf0f14ae8c6944fa67806063d4`。当前项目仍处于设计阶段。
+FetchContent 默认固定 `v1.4.0`，对应提交 `d4d05004da8e910e9929355e345650a574c0cf0a`。
 
 ## 2. 目标目录与模块
 
@@ -199,7 +199,7 @@ GameStatus 订阅 snapshotChanged 和设置信号，同步本局信息和对应�
 
 Boost.Ext.DI v1.3.2 的 `include/boost/di.hpp` 和 Boost Software License 1.0 计划存放于 `third_party/boost-di/`。加入依赖时校验头文件 SHA-256 为 `1680ca33ffa04457edcea5c14346ad6e3138d8bb34d4fe074a59e13e34b54827`。`SnakeBoostDI` 供装配、Shell 所在业务模块及相关测试私有使用。
 
-`makeApplicationProvider` 将一份 Boost.Ext.DI 注入器移入 Provider。外部 `ctor_traits` 显式列出八个 VM 的构造依赖。根工厂用 `IoC::Create<ShellViewModel>()`，首次仅构造 Shell/Home/Difficulty。Shell 在同一绑定期通过 IoC 创建 Game，Provider 随 Game 构造 Board/Status，Pause/Result 则在进入对应会话状态时由 Game 通过 IoC 创建，既有会话和设置服务由各 VM 按需直接接收。根与 Game 的创建使用同一个窗口服务绑定，VM 的独占构造与共享服务的作用域分别由返回类型和应用绑定决定。
+`makeApplicationProvider` 将一份 Boost.Ext.DI 注入器移入 Provider。外部 `ctor_traits` 显式列出八个 VM 的构造依赖。无参根工厂调用 `IoC::Create<ShellViewModel>()`，首次仅构造 Shell/Home/Difficulty。Shell 在同一绑定期通过 IoC 创建 Game，Provider 随 Game 构造 Board/Status，Pause/Result 则在进入对应会话状态时由 Game 通过 IoC 创建，既有会话和设置服务由各 VM 按需直接接收。根与 Game 的创建使用同一个窗口服务绑定，VM 的独占构造与共享服务的作用域分别由返回类型和应用绑定决定。
 
 会话、设置服务由入口持有，按左值引用绑定。
 
@@ -481,7 +481,10 @@ classDiagram
     FrameworkBase <|-- GameStatusViewModel
     class FrameworkBootstrapper["框架 BootstrapperBase"]
     FrameworkBootstrapper <|-- AppBootstrapper
-    FrameworkBootstrapper *-- ShellViewModel : 根独占
+    class PrimaryWindow["框架主窗口 ManagedWindow"]
+    FrameworkBootstrapper ..> ShellViewModel : 创建并转交
+    IWindowManager *-- PrimaryWindow : 管理
+    PrimaryWindow *-- ShellViewModel : 独占
     FrameworkBootstrapper o-- ApplicationInstanceProvider : 绑定期持有
     FrameworkBootstrapper o-- IWindowManager : 从 Provider 取得
     ApplicationInstanceProvider *-- BoostInjector : 持有
@@ -522,4 +525,4 @@ classDiagram
     ResultViewModel ..> SettingsService
 ```
 
-组合边表示最终管理责任，不表示关闭后 VM 必须保持 QObject parent 为原管理者；框架可能为等待 View 释放暂时调整父树。框架先销毁已登记 View，再回收成员 VM；业务不依赖内部回收类型。普通根窗口借用 Shell，根由 Bootstrapper 最终删除；模态确认 VM 则由窗口服务消费 unique_ptr 并持有。入口运行依赖长于所有业务借用者，普通 C++ 核心和存储由各自持有者释放。
+组合边表示最终管理责任，不表示关闭后 VM 必须保持 QObject parent 为原管理者；框架可能为等待 View 释放暂时调整父树。框架先销毁已登记 View，再回收成员 VM；业务不依赖内部回收类型。Bootstrapper 将 Shell 移交给窗口服务，主窗口独占 Shell。窗口服务先销毁根 View，再销毁 Shell，之后 Bootstrapper 才解绑 IoC。模态确认 VM 同样通过 unique_ptr 移交给窗口服务。入口运行依赖长于所有业务借用者，普通 C++ 核心和存储由各自持有者释放。

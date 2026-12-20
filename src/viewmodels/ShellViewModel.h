@@ -9,7 +9,12 @@
 
 namespace snake {
 
+// 模板层没有独立的元对象，moc 需要识别实际提供继承属性的基类。
+#ifdef Q_MOC_RUN
+class ShellViewModel final : public ConductorCollectionOneActiveBase
+#else
 class ShellViewModel final : public Conductor<ScreenViewModel>::Collection::OneActive
+#endif
 {
     Q_OBJECT
     QML_ELEMENT
