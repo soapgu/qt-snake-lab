@@ -193,7 +193,7 @@ GameStatus 订阅 snapshotChanged 和设置信号，同步本局信息和对应�
 | --- | --- | --- |
 | `makeApplicationProvider` | 接收 `GameSessionService&`、`SettingsService&`，返回 `std::shared_ptr<InstanceProvider<ApplicationInjector>>` | 入口服务已初始化，寿命覆盖 Bootstrapper；Provider 持有注入器 |
 | `ApplicationInjector` | 具名 `boost::di::injector<...>` | 按引用绑定会话和设置，按值绑定同一个 `std::shared_ptr<IWindowManager>` |
-| `IoCAdapter` | 继承 `ApplicationIoC<snake::makeApplicationProvider>` | 框架统一提供 `IoC`，配置完成并绑定后可在 GUI 线程创建对象 |
+| `IoCAdapter` | 继承 `ApplicationIoC<snake::makeApplicationProvider>`，通过 `Configure` 将启动器及两项服务传给框架 | 框架统一提供 `IoC`，配置完成并绑定后可在 GUI 线程创建对象 |
 | Game 按需创建 | Shell 调用 `IoC::Create<GameViewModel>()` | 得到未开始、未激活的新 Game，交由 Shell 初始化并接管 |
 | AppBootstrapper | 构造借用会话和设置，`bool configure()` 安装 Provider 与 Shell 根工厂，`void onStartup()` 显示根 | 窗口服务从已安装的 Provider 解析；根 VM 与 Provider 随框架清理 |
 
@@ -299,7 +299,7 @@ Board 通过 snapshotChanged 更新模型投影和已提交的 direction，通�
 | --- | --- |
 | ViewModelBase / ScreenViewModel | 包含公开头；继承现有属性/生命周期，业务不重复 QML 注册基类；setAndNotify 不自动推导相关属性通知 |
 | Collection.OneActive | addItem(unique_ptr&&) 返回 bool；activateItem/deactivateItem/closeItem 返回 void；空项默认可能选邻居 |
-| BootstrapperBase | configure 中 IoC::Configure 与 registerRootFactory<ShellViewModel>；框架绑定并取得窗口服务后，onStartup 调用 displayRootViewFor；run 只调用一次 |
+| BootstrapperBase | configure 中 IoCAdapter::Configure 与 registerRootFactory<ShellViewModel>；框架绑定并取得窗口服务后，onStartup 调用 displayRootViewFor；run 只调用一次 |
 | InstanceProvider / IoC | 具体 Provider 持有应用注入器；装配层在绑定期调用 `IoC::Create<T>()`，启动器使用 `resolve<IWindowManager>()` 取得应用绑定的共享实例 |
 | ViewLocator | configure 中添加 `{qrc:/qt/qml/QtSnakeLab/, snake, views}` 搜索根，自动处理八对业务视图；配置成功由 Bootstrapper 冻结，框架默认确认根保留 |
 | ViewHost | QML model 为 QObject，item/errorString 只读；typed 初始属性注入，模型身份变化重建 View，不管理 VM 生命周期 |

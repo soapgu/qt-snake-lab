@@ -109,14 +109,14 @@ bool AppBootstrapper::configure()
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     return ViewLocator::addSearchRoot({
                QUrl(QStringLiteral("qrc:/qt/qml/QtSnakeLab/")), QStringLiteral("snake")})
-        && IoC::Configure(*this, m_session, m_settings)
+        && IoCAdapter::Configure(*this, m_session, m_settings)
         && registerRootFactory<ShellViewModel>([] {
                return IoC::Create<ShellViewModel>();
            });
 }
 ```
 
-框架提供 `IoC`。装配头在全局命名空间定义 `struct IoCAdapter : ApplicationIoC<snake::makeApplicationProvider> {};`。工厂使用具名 `ApplicationInjector`，保证各源文件推导出同一 Provider 类型。搜索根注册、Provider 安装或根工厂登记失败时直接返回 false。配置阶段仅组装绑定和登记回调。配置成功后，框架在 GUI 线程绑定 Provider、通过 `resolve<IWindowManager>()` 取得窗口服务并冻结视图定位配置。随后 `onStartup()` 调用 `displayRootViewFor<ShellViewModel>()`，由框架执行无参工厂，将返回的 `std::unique_ptr<ShellViewModel>` 移交给窗口服务。主窗口独占 Shell，框架负责根 View 的类型化注入、激活与显示。Shell View 为 ApplicationWindow，子 View 为 Item/FocusScope。
+框架提供 `IoC`。装配头中的全局 `IoCAdapter` 继承 `ApplicationIoC<snake::makeApplicationProvider>`。它的 `Configure` 方法接收启动器、会话服务和设置服务，并将参数转交给框架的 `IoC::Configure`。工厂使用具名 `ApplicationInjector`，保证各源文件推导出同一 Provider 类型。搜索根注册、Provider 安装或根工厂登记失败时直接返回 false。配置阶段仅组装绑定和登记回调。配置成功后，框架在 GUI 线程绑定 Provider、通过 `resolve<IWindowManager>()` 取得窗口服务并冻结视图定位配置。随后 `onStartup()` 调用 `displayRootViewFor<ShellViewModel>()`，由框架执行无参工厂，将返回的 `std::unique_ptr<ShellViewModel>` 移交给窗口服务。主窗口独占 Shell，框架负责根 View 的类型化注入、激活与显示。Shell View 为 ApplicationWindow，子 View 为 Item/FocusScope。
 
 应用的 `InstanceProvider<Injector>` 移入唯一的 Boost.Ext.DI 注入器。其绑定借用入口的 GameSessionService 与 SettingsService，并保存一个显式构造的 `std::shared_ptr<IWindowManager>`（实际对象为无 QObject 父对象、在 GUI 线程创建的框架 WindowManager）。Bootstrapper 从 Provider 取得该对象，Home/Difficulty/Game/Board 通过构造注入取得同一对象。会话、设置和窗口服务按应用运行共享，八个业务 VM 均以 `unique_ptr` 构造并转交所有权。
 

@@ -6,6 +6,7 @@
 #include "ResultViewModel.h"
 #include "SettingsService.h"
 
+#include <CaliburnMicroQt/BootstrapperBase.h>
 #include <CaliburnMicroQt/InstanceProvider.h>
 #include <CaliburnMicroQt/IoC.h>
 #include <CaliburnMicroQt/WindowManager.h>
@@ -88,4 +89,12 @@ inline auto makeApplicationProvider(GameSessionService &session, SettingsService
 
 } // namespace snake
 
-struct IoCAdapter : ApplicationIoC<snake::makeApplicationProvider> {};
+struct IoCAdapter : ApplicationIoC<snake::makeApplicationProvider>
+{
+    [[nodiscard]] static bool Configure(BootstrapperBase &bootstrapper,
+                                        snake::GameSessionService &session,
+                                        snake::SettingsService &settings)
+    {
+        return IoC::Configure(bootstrapper, session, settings);
+    }
+};

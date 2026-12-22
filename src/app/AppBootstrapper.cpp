@@ -25,7 +25,7 @@ bool AppBootstrapper::configure()
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     return ViewLocator::addSearchRoot({
                QUrl(QStringLiteral("qrc:/qt/qml/QtSnakeLab/")), QStringLiteral("snake")})
-        && IoC::Configure(*this, m_session, m_settings)
+        && IoCAdapter::Configure(*this, m_session, m_settings)
         && registerRootFactory<ShellViewModel>([] {
                return IoC::Create<ShellViewModel>();
            });
