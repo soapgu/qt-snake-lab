@@ -15,7 +15,7 @@ set(CALIBURN_BUILD_EXAMPLE OFF CACHE BOOL "不构建框架示例" FORCE)
 set(CALIBURN_BUILD_TESTS OFF CACHE BOOL "不构建框架测试" FORCE)
 FetchContent_Declare(CaliburnMicroQt
     GIT_REPOSITORY https://github.com/soapgu/caliburn-micro-qt.git
-    GIT_TAG v1.4.0
+    GIT_TAG v1.5.0
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(CaliburnMicroQt)

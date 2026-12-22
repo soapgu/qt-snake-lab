@@ -4,9 +4,9 @@
 
 本文维护目标文件、业务接口、通知、依赖和所有权；[Qt 实现方案](贪吃蛇Qt实现方案.md)维护接入步骤、行为与验收；[交互原型说明](贪吃蛇交互原型说明.md)保留原型事实和历史检查记录。
 
-**2026-12-20 修订。** 采用 Caliburn.Micro.Qt `v1.4.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心、会话、设置及测试。阶段 5 已接入业务运行依赖、首页难度、开局导航及终局返回。Game 已接入棋盘、局内状态和方向输入。暂停与结算覆盖层已接入，未结束局的确认已接入。
+**2026-12-22 修订。** 采用 Caliburn.Micro.Qt `v1.5.0` 的 IoC 接入。框架 Bootstrapper 管理一个应用 Provider，业务构造注入由 Boost.Ext.DI 完成。阶段 3 已建立 Qt/CMake 工程、Shell/Home 与框架集成测试。阶段 4 已实现领域规则核心、会话、设置及测试。阶段 5 已接入业务运行依赖、首页难度、开局导航及终局返回。Game 已接入棋盘、局内状态和方向输入。暂停与结算覆盖层已接入，未结束局的确认已接入。
 
-FetchContent 默认固定 `v1.4.0`，对应提交 `d4d05004da8e910e9929355e345650a574c0cf0a`。
+FetchContent 默认固定 `v1.5.0`，对应提交 `f79a2e118ce85470c9e4ff6608f0ef8528a65d2d`。
 
 ## 2. 目标目录与模块
 
@@ -75,7 +75,7 @@ qt-snake-lab/
 | --- | --- |
 | `src/app/main.cpp` | QGuiApplication、静态插件导入、应用身份、运行依赖的 RAII、AppBootstrapper.run |
 | `src/app/AppBootstrapper.h/.cpp` | 派生框架 BootstrapperBase，configure 添加搜索根、安装 Provider、显式登记根工厂，onStartup 显示 Shell |
-| `src/app/ApplicationInstanceProvider.h` | 装配私有头，定义注入器绑定、具体 Provider 与 IoC 别名 |
+| `src/app/ApplicationInstanceProvider.h` | 装配私有头，声明具名注入器，定义 Provider 工厂与全局 IoCAdapter |
 | `src/app/ViewModelInjectionTraits.h` | 八个业务 VM 外部 ctor_traits，列出构造依赖，仅装配与相关测试使用 |
 
 ### 3.3 领域、应用与基础设施
@@ -191,9 +191,9 @@ GameStatus 订阅 snapshotChanged 和设置信号，同步本局信息和对应�
 
 | 接口或依赖 | 目标契约 | 所有权与前置条件 |
 | --- | --- | --- |
-| `makeApplicationProvider` | 接收 `GameSessionService&`、`SettingsService&`，返回 `std::shared_ptr<ApplicationInstanceProvider>` | 入口服务已初始化，寿命覆盖 Bootstrapper；Provider 持有注入器 |
-| `ApplicationInstanceProvider` | `InstanceProvider<Injector>`，`Injector` 由应用绑定推导 | 按引用绑定会话和设置，按值绑定同一个 `std::shared_ptr<IWindowManager>` |
-| `IoC` | `TypedIoC<ApplicationInstanceProvider>` | 装配层专用，具体类型与安装的 Provider 一致；配置完成并绑定后可在 GUI 线程创建对象 |
+| `makeApplicationProvider` | 接收 `GameSessionService&`、`SettingsService&`，返回 `std::shared_ptr<InstanceProvider<ApplicationInjector>>` | 入口服务已初始化，寿命覆盖 Bootstrapper；Provider 持有注入器 |
+| `ApplicationInjector` | 具名 `boost::di::injector<...>` | 按引用绑定会话和设置，按值绑定同一个 `std::shared_ptr<IWindowManager>` |
+| `IoCAdapter` | 继承 `ApplicationIoC<snake::makeApplicationProvider>` | 框架统一提供 `IoC`，配置完成并绑定后可在 GUI 线程创建对象 |
 | Game 按需创建 | Shell 调用 `IoC::Create<GameViewModel>()` | 得到未开始、未激活的新 Game，交由 Shell 初始化并接管 |
 | AppBootstrapper | 构造借用会话和设置，`bool configure()` 安装 Provider 与 Shell 根工厂，`void onStartup()` 显示根 | 窗口服务从已安装的 Provider 解析；根 VM 与 Provider 随框架清理 |
 
@@ -299,8 +299,8 @@ Board 通过 snapshotChanged 更新模型投影和已提交的 direction，通�
 | --- | --- |
 | ViewModelBase / ScreenViewModel | 包含公开头；继承现有属性/生命周期，业务不重复 QML 注册基类；setAndNotify 不自动推导相关属性通知 |
 | Collection.OneActive | addItem(unique_ptr&&) 返回 bool；activateItem/deactivateItem/closeItem 返回 void；空项默认可能选邻居 |
-| BootstrapperBase | configure 中 setInstanceProvider 与 registerRootFactory<ShellViewModel>；框架绑定并取得窗口服务后，onStartup 调用 displayRootViewFor；run 只调用一次 |
-| InstanceProvider / TypedIoC | 具体 Provider 持有应用注入器；装配层在绑定期调用 `IoC::Create<T>()`，窗口服务使用 `windowManager()` 取得应用绑定的共享实例 |
+| BootstrapperBase | configure 中 IoC::Configure 与 registerRootFactory<ShellViewModel>；框架绑定并取得窗口服务后，onStartup 调用 displayRootViewFor；run 只调用一次 |
+| InstanceProvider / IoC | 具体 Provider 持有应用注入器；装配层在绑定期调用 `IoC::Create<T>()`，启动器使用 `resolve<IWindowManager>()` 取得应用绑定的共享实例 |
 | ViewLocator | configure 中添加 `{qrc:/qt/qml/QtSnakeLab/, snake, views}` 搜索根，自动处理八对业务视图；配置成功由 Bootstrapper 冻结，框架默认确认根保留 |
 | ViewHost | QML model 为 QObject，item/errorString 只读；typed 初始属性注入，模型身份变化重建 View，不管理 VM 生命周期 |
 | IWindowManager | showDialogAsync(unique_ptr<QObject>,QObject*,const DialogOptions&={}) → QFuture<DialogResult>；busy/currentDialog 只借用观察 |
@@ -485,9 +485,9 @@ classDiagram
     FrameworkBootstrapper ..> ShellViewModel : 创建并转交
     IWindowManager *-- PrimaryWindow : 管理
     PrimaryWindow *-- ShellViewModel : 独占
-    FrameworkBootstrapper o-- ApplicationInstanceProvider : 绑定期持有
+    FrameworkBootstrapper o-- InstanceProvider : 绑定期持有
     FrameworkBootstrapper o-- IWindowManager : 从 Provider 取得
-    ApplicationInstanceProvider *-- BoostInjector : 持有
+    InstanceProvider *-- BoostInjector : 持有
     BoostInjector o-- IWindowManager : 同一实例绑定
     BoostInjector ..> ShellViewModel : 独占创建
     ShellViewModel *-- HomeViewModel : 集合接管
@@ -498,7 +498,7 @@ classDiagram
     GameViewModel *-- PauseViewModel : 按需接管
     GameViewModel *-- ResultViewModel : 按需接管
     BoardViewModel *-- BoardCellModel
-    ShellViewModel ..> ApplicationInstanceProvider : 经 IoC 请求创建 Game
+    ShellViewModel ..> IoC : 经 IoC 请求创建 Game
     BoostInjector ..> GameViewModel : 按需独占创建
     GameViewModel ..> IWindowManager : 异步确认
     HomeViewModel ..> IWindowManager : busy观察

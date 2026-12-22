@@ -1,6 +1,6 @@
 # Qt Snake Lab
 
-以经典贪吃蛇为切入点，系统学习 **Qt 6、QML、C++ 与 MVVM** 的桌面练习项目。应用通过 CMake FetchContent 接入 [Caliburn.Micro.Qt v1.4.0](https://github.com/soapgu/caliburn-micro-qt/tree/v1.4.0)，使用框架 IoC 组织对象创建，Boost.Ext.DI 负责业务构造注入。
+以经典贪吃蛇为切入点，系统学习 **Qt 6、QML、C++ 与 MVVM** 的桌面练习项目。应用通过 CMake FetchContent 接入 [Caliburn.Micro.Qt v1.5.0](https://github.com/soapgu/caliburn-micro-qt/tree/v1.5.0)，使用框架 IoC 组织对象创建，Boost.Ext.DI 负责业务构造注入。
 
 项目按交互原型、软件设计、工程实现、测试及跨平台验收推进，不设固定完成日期。学习重点是使用框架组织业务、输入与状态流、Qt 模型/通知和对象所有权。
 
@@ -30,8 +30,8 @@
 | --- | --- |
 | Qt / 语言 | Qt 6.8.3、C++17、QML、Qt Quick Controls |
 | 构建 | CMake 3.21 及以上、Ninja、Qt Creator |
-| MVVM 框架 | Caliburn.Micro.Qt v1.4.0，FetchContent 固定标签 |
-| 业务装配 | 框架 InstanceProvider / TypedIoC，后端为应用自有的 Boost.Ext.DI v1.3.2 |
+| MVVM 框架 | Caliburn.Micro.Qt v1.5.0，FetchContent 固定标签 |
+| 业务装配 | 框架 IoC / IoCAdapter / InstanceProvider，后端为应用自有的 Boost.Ext.DI v1.3.2 |
 | QML 模块 | QtSnakeLab 1.0，qt_add_qml_module 静态模块 |
 | 数据 | SettingsService + QSettings，难度和三档最高分 |
 | 自动测试 | Qt Test、Qt Quick Test、CTest、qmllint |
@@ -46,7 +46,7 @@ set(CALIBURN_BUILD_EXAMPLE OFF CACHE BOOL "不构建框架示例" FORCE)
 set(CALIBURN_BUILD_TESTS OFF CACHE BOOL "不构建框架测试" FORCE)
 FetchContent_Declare(CaliburnMicroQt
     GIT_REPOSITORY https://github.com/soapgu/caliburn-micro-qt.git
-    GIT_TAG v1.4.0
+    GIT_TAG v1.5.0
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(CaliburnMicroQt)
@@ -204,4 +204,4 @@ README、设计、项目规则和界面使用简体中文，代码标识使用�
 
 官方链接使用 Qt 6.8 文档系列，网站可能显示该系列较新的补丁版；本项目规划的构建与验收基线仍为 Qt 6.8.3。
 
-框架接入参考 [v1.4.0 发布说明](https://github.com/soapgu/caliburn-micro-qt/releases/tag/v1.4.0)、[Bootstrapper](https://github.com/soapgu/caliburn-micro-qt/blob/v1.4.0/docs/Bootstrapper.md)和[独立消费工程](https://github.com/soapgu/caliburn-micro-qt/tree/v1.4.0/examples/standalone)。升级后重新核对公开接口与业务集成结果。
+框架接入参考 [v1.5.0 发布说明](https://github.com/soapgu/caliburn-micro-qt/releases/tag/v1.5.0)、[Bootstrapper](https://github.com/soapgu/caliburn-micro-qt/blob/v1.5.0/docs/Bootstrapper.md)和[独立消费工程](https://github.com/soapgu/caliburn-micro-qt/tree/v1.5.0/examples/standalone)。升级后重新核对公开接口与业务集成结果。

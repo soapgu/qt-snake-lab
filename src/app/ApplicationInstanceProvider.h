@@ -70,23 +70,22 @@ struct ctor_traits<snake::GameViewModel>
 
 namespace snake {
 
-inline auto makeApplicationInjector(GameSessionService &session, SettingsService &settings)
-{
-    std::shared_ptr<IWindowManager> windows = std::make_shared<WindowManager>();
-    return boost::di::make_injector(
-        boost::di::bind<GameSessionService>.to(session),
-        boost::di::bind<SettingsService>.to(settings),
-        boost::di::bind<IWindowManager>.to(std::move(windows)));
-}
+// 使用跨编译单元一致的公开类型，只列出直接通过 IoC 请求的对象。
+using ApplicationInjector = boost::di::injector<
+    std::shared_ptr<IWindowManager>,
+    std::unique_ptr<ShellViewModel>,
+    std::unique_ptr<GameViewModel>,
+    std::unique_ptr<PauseViewModel>,
+    std::unique_ptr<ResultViewModel>,
+    std::unique_ptr<GameStatusViewModel>>;
 
-using ApplicationInstanceProvider = InstanceProvider<decltype(makeApplicationInjector(
-    std::declval<GameSessionService &>(), std::declval<SettingsService &>()))>;
-using IoC = TypedIoC<ApplicationInstanceProvider>;
+ApplicationInjector makeApplicationInjector(GameSessionService &session, SettingsService &settings);
 
-inline std::shared_ptr<ApplicationInstanceProvider> makeApplicationProvider(
-    GameSessionService &session, SettingsService &settings)
+inline auto makeApplicationProvider(GameSessionService &session, SettingsService &settings)
 {
-    return std::make_shared<ApplicationInstanceProvider>(makeApplicationInjector(session, settings));
+    return makeInstanceProvider(makeApplicationInjector(session, settings));
 }
 
 } // namespace snake
+
+struct IoCAdapter : ApplicationIoC<snake::makeApplicationProvider> {};

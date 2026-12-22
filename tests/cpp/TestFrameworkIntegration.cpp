@@ -33,9 +33,9 @@ namespace {
 bool iocUnbound()
 {
     try {
-        (void)snake::IoC::Get<IWindowManager>();
+        (void)IoC::Get<IWindowManager>();
     } catch (const InstanceError &error) {
-        return error.code() == InstanceErrorCode::CreationFailed;
+        return error.code() == InstanceErrorCode::NotBound;
     }
     return false;
 }
@@ -400,7 +400,7 @@ private:
         auto noOwner = std::make_shared<WindowManager>();
         auto game = std::make_unique<snake::GameViewModel>(
             *session, noOwner, std::make_unique<snake::BoardViewModel>(*session, noOwner),
-            snake::IoC::Create<snake::GameStatusViewModel>());
+            IoC::Create<snake::GameStatusViewModel>());
         game->initialize();
         QVERIFY(game->beginSession());
         game->activate();
@@ -481,7 +481,7 @@ private slots:
         QCOMPARE(ViewLocator::viewUrl(shell), QUrl(QStringLiteral("qrc:/qt/qml/QtSnakeLab/views/ShellView.qml")));
         QCOMPARE(ViewLocator::viewUrl(home), QUrl(QStringLiteral("qrc:/qt/qml/QtSnakeLab/views/HomeView.qml")));
 
-        const auto windows = snake::IoC::Get<IWindowManager>();
+        const auto windows = IoC::Get<IWindowManager>();
         windowService = windows;
         QCOMPARE(home->windowManager(), windows.get());
         QCOMPARE(windows->windowFor(shell), window.data());
@@ -630,7 +630,7 @@ protected:
     void onStartup() override
     {
         if (m_missingRootView) {
-            const auto windows = snake::IoC::Get<IWindowManager>();
+            const auto windows = IoC::Get<IWindowManager>();
             failureWindowService = windows;
             iocWasBoundOnStartup = bool(windows);
         }
